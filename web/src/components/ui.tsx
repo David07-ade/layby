@@ -27,7 +27,7 @@ export function Tip({ children, tip }: { children: ReactNode; tip: ReactNode }) 
           onPointerDown={(e) => e.preventDefault()}
           onClick={(e) => {
             e.preventDefault();
-            setOpen((o) => !o);
+            setOpen(true);
           }}
         >
           {children}

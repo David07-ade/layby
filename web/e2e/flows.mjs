@@ -86,7 +86,10 @@ for (const width of [1280, 375]) {
 
   await check(`${width} tooltip`, async () => {
     await page.goto(`${BASE}/item/1?demo=1`);
-    await page.getByRole("button", { name: /restock fee/ }).click();
+    const tip = page.getByRole("button", { name: /restock fee/ });
+    await tip.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(600); // Radix closes tooltips on scroll; let layout settle first
+    await tip.click();
     await page.getByRole("tooltip").waitFor();
     await shot("tooltip");
   });
