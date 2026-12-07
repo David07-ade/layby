@@ -6,3 +6,4 @@ cache/
 collector/.state.json
 deployments/hardhat.json
 deployments/local/
+.claude/
