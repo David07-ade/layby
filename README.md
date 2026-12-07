@@ -66,12 +66,12 @@ These come from `deployments/aevum.json`, written by `scripts/deploy.js`.
 <!-- LIVE:ADDRESSES -->
 | Contract | Address | Verified source |
 |---|---|---|
-| Layby | pending deploy | pending deploy |
-| DemoPass (demo ERC-721) | pending deploy | pending deploy |
-| LaybyAccountFactory | pending deploy | pending deploy |
-| Collector key (gas only) | pending deploy | n/a |
-| Fee recipient | pending deploy | n/a |
-| Deploy block | pending deploy | n/a |
+| Layby | [`0x37f9Aaf3D24B57b24cfa119BF29e324C668e4bC5`](https://explorer-test.qday.info/address/0x37f9Aaf3D24B57b24cfa119BF29e324C668e4bC5) | [verified](https://explorer-test.qday.info/address/0x37f9Aaf3D24B57b24cfa119BF29e324C668e4bC5#code) |
+| DemoPass (demo ERC-721) | [`0x9Dc410FA7698cE593837B484f60E295612E269D3`](https://explorer-test.qday.info/address/0x9Dc410FA7698cE593837B484f60E295612E269D3) | [verified](https://explorer-test.qday.info/address/0x9Dc410FA7698cE593837B484f60E295612E269D3#code) |
+| LaybyAccountFactory | [`0x1239cc4382e2Ece1b0e72e91C31917168374Ef5e`](https://explorer-test.qday.info/address/0x1239cc4382e2Ece1b0e72e91C31917168374Ef5e) | [verified](https://explorer-test.qday.info/address/0x1239cc4382e2Ece1b0e72e91C31917168374Ef5e#code) |
+| Collector key (gas only) | [`0xc8Fc6f37c6840e56B31c92Caf8893AC15471E9BB`](https://explorer-test.qday.info/address/0xc8Fc6f37c6840e56B31c92Caf8893AC15471E9BB) | n/a |
+| Fee recipient | [`0x83715b9ab6e0cfda0159c97530e9e4cfc8e7c1cf`](https://explorer-test.qday.info/address/0x83715b9ab6e0cfda0159c97530e9e4cfc8e7c1cf) | n/a |
+| Deploy block | 5135744 | n/a |
 <!-- /LIVE:ADDRESSES -->
 
 ## Architecture
@@ -475,11 +475,13 @@ A typical walk-through: **Sell** (mint a demo pass and list it with the "Demo: 4
 Transaction links from `scripts/e2e-testnet.js` on Aevum testnet. The full logs are in `deployments/e2e-*.md`.
 
 <!-- LIVE:RUNS -->
-| Run | Result | Transactions |
+All three runs were on Aevum testnet on 2026-12-07 with 0.20 tUSD8 plans (25% down, 3 instalments every 120 s, 120 s grace). Full step-by-step logs with every transaction: [e2e-auth.md](deployments/e2e-auth.md), [e2e-foreclose.md](deployments/e2e-foreclose.md), [e2e-account.md](deployments/e2e-account.md).
+
+| Run | Result | Key transactions |
 |---|---|---|
-| Wallet plan (`--mode auth`) | pending live run | pending live run |
-| Missed payment (`--mode foreclose`) | pending live run | pending live run |
-| Smart account (`--mode account`) | pending live run | pending live run |
+| Wallet plan (`MODE=auth`) | Paid off; pass #1 delivered to the buyer | [checkout with 4 signed authorisations](https://explorer-test.qday.info/tx/0x16427a94b5d0a0d6297af6a3dca553be9a7f2986c2667936e702e25757167a35), [collect 1](https://explorer-test.qday.info/tx/0xce1f4c7f33207599d2dc5ae61e396b00702ad57094c58d17fecd564787437eea), [collect 2](https://explorer-test.qday.info/tx/0x222b57d249b4994a51b93f64003ee338d7d65a2fbe79654ce84ee8fcb4f0196c), [collect 3 + payoff](https://explorer-test.qday.info/tx/0x544efe76a5ad11cdd5cd4ecf2cb690904fd418ec5c9cb8dc3ea96c2094f56b34) |
+| Missed payment (`MODE=foreclose`) | Foreclosed; buyer refunded 0.08, merchant kept 0.02 restock, pass #2 back with the merchant | [foreclose](https://explorer-test.qday.info/tx/0x07286d0eb71cf50f80d3307ec69a381284eeca19b0c5ed22878ebdb00209501c) |
+| Smart account (`MODE=account`) | Paid off by the collector's session key through EntryPoint v0.7; pass #3 delivered to the buyer's account | [create account](https://explorer-test.qday.info/tx/0x17b60e4534f5d3a08bba7d3081b732bc0a7c7de59e1ccbf2c32e0b5ac7f2ea38), [UserOp 1](https://explorer-test.qday.info/tx/0xa8ef8484cb9f4da97b0388e16ea98bca0e9d41aaf9f167762da689b267bb476c), [UserOp 2](https://explorer-test.qday.info/tx/0xa338b13e10fc6b9daca8ad0eb0c4fe1ab6aadd2baadd4a7c407e495c259231aa), [UserOp 3 + payoff](https://explorer-test.qday.info/tx/0x20c685e2d4b328ab54443a30ee300424e28ab35c58453bb3d802c1abb7b9e0d1) |
 <!-- /LIVE:RUNS -->
 
 ## Known constraints
