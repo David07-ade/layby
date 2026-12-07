@@ -109,6 +109,8 @@
       every: (ms, f) => timers.push(setInterval(() => { if (seq === renderSeq) f(); }, ms)),
     };
     view.setAttribute("aria-busy", "true");
+    // Reads come straight from Aevum and can take a few seconds; say so instead of showing a blank page.
+    if (!DEMO) view.innerHTML = h`<section class="empty-state loading"><p>Reading from Aevum…</p></section>`.s;
     try {
       await fn(ctx);
     } catch (e) {
