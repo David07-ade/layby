@@ -20,7 +20,7 @@ function baseOp(sender, nonce, callData, initCode = "0x") {
     nonce,
     initCode,
     callData,
-    accountGasLimits: packUints(1_000_000n, 500_000n), // verificationGasLimit | callGasLimit
+    accountGasLimits: packUints(500_000n, 500_000n), // verificationGasLimit | callGasLimit (session caps)
     preVerificationGas: 60_000n,
     gasFees: packUints(1_000_000_000n, 2_000_000_000n), // maxPriorityFee | maxFee
     paymasterAndData: "0x",
@@ -274,6 +274,77 @@ describe("LaybyAccount validation (local, EOA as EntryPoint)", () => {
     await token.mint(accAddr, 10n);
     await account.connect(epSigner).executeBatch([await token.getAddress()], [token.interface.encodeFunctionData("transfer", [other.address, 3n])]);
     expect(await token.balanceOf(other.address)).to.equal(3n);
+  });
+
+  it("session op with a paymaster is rejected", async () => {
+    await addSession();
+    const op = await opWith(await payNext(1), keySigner, true);
+    op.paymasterAndData = ethers.concat([other.address, ethers.zeroPadValue("0x01", 32)]);
+    expect(await validate(op)).to.equal(1n);
+    await account.connect(epSigner).validateUserOp(op, hash, 0);
+    expect((await account.sessions(keySigner.address)).usesLeft).to.equal(2); // no use consumed
+  });
+
+  it("session op over gas caps is rejected", async () => {
+    await addSession();
+    const pay = await payNext(1);
+    const ok = await opWith(pay, keySigner, true);
+    expect(await validate(ok)).to.not.equal(1n); // baseline at the caps passes
+    const tweaks = [
+      (op) => { op.accountGasLimits = packUints(500_001n, 500_000n); },
+      (op) => { op.accountGasLimits = packUints(500_000n, 500_001n); },
+      (op) => { op.preVerificationGas = 100_001n; },
+    ];
+    for (const t of tweaks) {
+      const op = await opWith(pay, keySigner, true);
+      t(op);
+      expect(await validate(op)).to.equal(1n);
+      await account.connect(epSigner).validateUserOp(op, hash, 0);
+    }
+    expect((await account.sessions(keySigner.address)).usesLeft).to.equal(2);
+    // owner ops are not capped
+    const own = await opWith(pay, owner, false);
+    own.accountGasLimits = packUints(5_000_000n, 5_000_000n);
+    own.preVerificationGas = 1_000_000n;
+    expect(await validate(own)).to.equal(0n);
+  });
+
+  it("session op with maxFee above cap is rejected", async () => {
+    await addSession();
+    expect(await account.sessionMaxFeePerGas()).to.equal(10_000_000_000n);
+    const pay = await payNext(1);
+    const at = await opWith(pay, keySigner, true);
+    at.gasFees = packUints(1n, 10_000_000_000n);
+    expect(await validate(at)).to.not.equal(1n);
+    const over = await opWith(pay, keySigner, true);
+    over.gasFees = packUints(1n, 10_000_000_001n);
+    expect(await validate(over)).to.equal(1n);
+    await account.connect(epSigner).validateUserOp(over, hash, 0);
+    expect((await account.sessions(keySigner.address)).usesLeft).to.equal(2);
+    // owner (or self) can raise the cap; others cannot
+    await expect(account.connect(other).setSessionMaxFeePerGas(20_000_000_000n)).to.be.reverted;
+    await account.connect(owner).setSessionMaxFeePerGas(20_000_000_000n);
+    expect(await validate(over)).to.not.equal(1n);
+    await account.connect(owner).execute(accAddr, 0, account.interface.encodeFunctionData("setSessionMaxFeePerGas", [1n]));
+    expect(await account.sessionMaxFeePerGas()).to.equal(1n);
+  });
+
+  it("addSession rejects self/entrypoint target and bad windows", async () => {
+    const base = { target: await stub.getAddress(), selector: payNextSel, planId: 1n, validAfter: 100, validUntil: 200, usesLeft: 1 };
+    const bad = [
+      { target: accAddr },
+      { target: epSigner.address },
+      { validUntil: 100 }, // == validAfter
+      { validUntil: 50 }, // < validAfter
+      { usesLeft: 0 },
+      { target: ethers.ZeroAddress },
+    ];
+    for (const o of bad) {
+      await expect(account.connect(owner).addSession(keySigner.address, { ...base, ...o })).to.be.revertedWithCustomError(account, "BadSession");
+    }
+    await expect(account.connect(owner).addSession(ethers.ZeroAddress, base)).to.be.revertedWithCustomError(account, "BadSession");
+    await account.connect(owner).addSession(keySigner.address, base);
+    await account.connect(owner).addSession(keySigner.address, { ...base, validUntil: 0 }); // 0 = no expiry still allowed
   });
 
   it("factory address is deterministic (local)", async () => {
