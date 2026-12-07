@@ -58,6 +58,8 @@ contract Layby is ReentrancyGuard, IERC721Receiver {
     event PlanStarted(uint256 indexed id, address indexed buyer, Mode mode, uint64 start);
     event Paid(uint256 indexed id, uint8 k, uint128 amount, address by);
     event PaidOff(uint256 indexed id);
+    event Foreclosed(uint256 indexed id, uint256 refund, uint256 restock);
+    event Cancelled(uint256 indexed id, uint256 refund, uint256 restock);
 
     uint16 public constant MAX_FEE_BPS = 300;
     uint16 public constant MAX_RESTOCK_BPS = 2000;
@@ -171,9 +173,7 @@ contract Layby is ReentrancyGuard, IERC721Receiver {
         Listing storage l = _listings[id];
         uint8 count = l.count;
         if (sigs.length != uint256(count) + 1) revert BadPlan();
-        if (start > block.timestamp ? start - block.timestamp > START_SLACK : block.timestamp - start > START_SLACK) {
-            revert BadPlan();
-        }
+        _checkStart(start);
 
         // Check every signature before storing anything.
         bytes32 domainSeparator = token.DOMAIN_SEPARATOR();
@@ -182,18 +182,24 @@ contract Layby is ReentrancyGuard, IERC721Receiver {
             if (_signer(domainSeparator, id, k, start, msg.sender, s) != msg.sender) revert BadSignature();
         }
 
-        p.buyer = msg.sender;
-        p.mode = Mode.Auth;
-        p.status = Status.Active;
-        p.start = start;
+        _startPlan(id, Mode.Auth, start);
         for (uint8 k = 1; k <= count; k++) {
             _sigs[id][k] = sigs[k];
         }
-        emit PlanStarted(id, msg.sender, Mode.Auth, start);
 
         uint128 down = _redeem(id, 0, msg.sender, start, sigs[0]);
-        p.paid = down;
-        emit Paid(id, 0, down, msg.sender);
+        _record(id, 0, down);
+    }
+
+    /// @notice Start a plan in pull mode: the down payment (and later `payNext`) come from
+    ///         plain ERC-20 allowance. The buyer is msg.sender, so smart accounts work too.
+    function checkout(uint256 id, uint64 start) external nonReentrant {
+        if (_plans[id].status != Status.Listed) revert WrongStatus();
+        _checkStart(start);
+        _startPlan(id, Mode.Pull, start);
+        uint128 down = amountOf(id, 0);
+        _pull(msg.sender, down);
+        _record(id, 0, down);
     }
 
     // ------------------------------------------------------------------ collection
@@ -209,11 +215,45 @@ contract Layby is ReentrancyGuard, IERC721Receiver {
 
         uint128 amount = _redeem(id, k, p.buyer, p.start, _sigs[id][k]);
         delete _sigs[id][k];
-        p.paidCount = k;
-        p.paid += amount;
-        emit Paid(id, k, amount, msg.sender);
+        _record(id, k, amount);
+    }
 
-        if (k == _listings[id].count) _payOff(id);
+    /// @notice Pay the next instalment from msg.sender's allowance (anyone may pay for the buyer).
+    ///         Allowed any time before that instalment's validBefore, so early payment is fine.
+    ///         Works in both modes; in Auth mode the stored authorisation for that k is dropped.
+    function payNext(uint256 id) external nonReentrant {
+        Plan storage p = _plans[id];
+        if (p.status != Status.Active) revert WrongStatus();
+        uint8 k = p.paidCount + 1;
+        (, uint256 validBefore) = windowOf(id, k, p.start);
+        if (block.timestamp >= validBefore) revert WindowClosed();
+
+        uint128 amount = amountOf(id, k);
+        delete _sigs[id][k];
+        _pull(msg.sender, amount);
+        _record(id, k, amount);
+    }
+
+    // ------------------------------------------------------------------ default and cancel
+
+    /// @notice Anyone may foreclose once the next instalment's grace has ended unpaid.
+    ///         NFT back to the merchant; buyer refunded paid - restock; merchant keeps restock.
+    function foreclose(uint256 id) external nonReentrant {
+        Plan storage p = _plans[id];
+        if (p.status != Status.Active) revert WrongStatus();
+        (, uint256 validBefore) = windowOf(id, p.paidCount + 1, p.start);
+        if (block.timestamp < validBefore) revert NotDue();
+        (uint256 refund, uint256 restock) = _unwind(id, Status.Foreclosed);
+        emit Foreclosed(id, refund, restock);
+    }
+
+    /// @notice The buyer walks away early. Settles exactly like foreclose.
+    function cancel(uint256 id) external nonReentrant {
+        Plan storage p = _plans[id];
+        if (p.status != Status.Active) revert WrongStatus();
+        if (msg.sender != p.buyer) revert NotBuyer();
+        (uint256 refund, uint256 restock) = _unwind(id, Status.Cancelled);
+        emit Cancelled(id, refund, restock);
     }
 
     // ------------------------------------------------------------------ views
@@ -234,11 +274,68 @@ contract Layby is ReentrancyGuard, IERC721Receiver {
         return _plans[id].status;
     }
 
+    /// @notice The next unpaid instalment of an Active plan; all zeros once settled or not started.
+    function nextDue(uint256 id)
+        external
+        view
+        returns (uint8 k, uint128 amount, uint256 validAfter, uint256 validBefore)
+    {
+        Plan storage p = _plans[id];
+        if (p.status != Status.Active) return (0, 0, 0, 0);
+        k = p.paidCount + 1;
+        amount = amountOf(id, k);
+        (validAfter, validBefore) = windowOf(id, k, p.start);
+    }
+
+    /// @notice A stored instalment authorisation (zeroed once used, skipped or the plan settles).
+    function sigOf(uint256 id, uint8 k) external view returns (Sig memory) {
+        return _sigs[id][k];
+    }
+
     function onERC721Received(address, address, uint256, bytes calldata) external pure returns (bytes4) {
         return IERC721Receiver.onERC721Received.selector;
     }
 
     // ------------------------------------------------------------------ internals
+
+    function _checkStart(uint64 start) internal view {
+        if (start > block.timestamp ? start - block.timestamp > START_SLACK : block.timestamp - start > START_SLACK) {
+            revert BadPlan();
+        }
+    }
+
+    function _startPlan(uint256 id, Mode mode, uint64 start) internal {
+        Plan storage p = _plans[id];
+        p.buyer = msg.sender;
+        p.mode = mode;
+        p.status = Status.Active;
+        p.start = start;
+        emit PlanStarted(id, msg.sender, mode, start);
+    }
+
+    /// @dev Books payment k (k = 0 is the down payment) and pays off after the last instalment.
+    function _record(uint256 id, uint8 k, uint128 amount) internal {
+        Plan storage p = _plans[id];
+        if (k != 0) p.paidCount = k;
+        p.paid += amount;
+        emit Paid(id, k, amount, msg.sender);
+        if (k == _listings[id].count) _payOff(id);
+    }
+
+    /// @dev Pulls tUSD8 from `from` into escrow via allowance.
+    function _pull(address from, uint256 amount) internal {
+        if (amount != 0) token.safeTransferFrom(from, address(this), amount);
+    }
+
+    /// @dev Foreclose / cancel: restock = min(price*restockBps/10000, paid), refund the rest.
+    function _unwind(uint256 id, Status outcome) internal returns (uint256 refund, uint256 restock) {
+        Listing storage l = _listings[id];
+        uint256 paid = _plans[id].paid;
+        restock = (uint256(l.price) * l.restockBps) / 10000;
+        if (restock > paid) restock = paid;
+        refund = paid - restock;
+        _settle(id, outcome, l.merchant, restock, 0, refund);
+    }
 
     /// @dev Recovers the signer of payment k's ReceiveWithAuthorization (to = this contract).
     ///      Returns address(0) for malformed signatures instead of reverting.
@@ -281,14 +378,18 @@ contract Layby is ReentrancyGuard, IERC721Receiver {
     }
 
     /// @dev Ends a plan in one step: sets the final status, sends the NFT to `nftTo`, and pays
-    ///      `toMerchant` / `toFee` / `toBuyer` out of escrow. Shared by payoff and (Task 3)
-    ///      foreclose / cancel. State is written before any external call.
+    ///      `toMerchant` / `toFee` / `toBuyer` out of escrow. Shared by payoff, foreclose and
+    ///      cancel. Leftover stored authorisations are cleared. State is written before any
+    ///      external call.
     function _settle(uint256 id, Status outcome, address nftTo, uint256 toMerchant, uint256 toFee, uint256 toBuyer)
         internal
     {
         Listing storage l = _listings[id];
         Plan storage p = _plans[id];
         p.status = outcome;
+        for (uint8 k = p.paidCount + 1; k <= l.count; k++) {
+            delete _sigs[id][k];
+        }
         _payout(l.merchant, toMerchant);
         _payout(feeRecipient, toFee);
         _payout(p.buyer, toBuyer);
