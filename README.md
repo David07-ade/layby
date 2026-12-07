@@ -32,14 +32,14 @@ Stablecoin checkout is pay-in-full or nothing. Card shoppers expect "pay in 4", 
 
 Card BNPL hands the item over on day one, so the provider carries credit risk and has to underwrite. Layby uses the older layaway model instead: the item stays in escrow until it is paid off. Nobody carries credit risk, so no underwriting, KYC or credit check is needed, and the whole thing can run permissionlessly onchain.
 
-The hard part onchain is collection. A schedule needs someone to pull each payment on time, and the usual answer is an open token allowance to a bot. Layby avoids that. The buyer never grants an open allowance to a key, and no key that we or the collector hold can move more than the one instalment currently due.
+The hard part onchain is collection. A schedule needs someone to pull each payment on time, and the usual answer is an open token allowance to a bot. Layby avoids that. The buyer never grants an open allowance to a key. The collector's key can only pay a buyer's own plan into Layby's escrow, one `payNext` per use, per plan, with capped gas; it can never send money anywhere else (see [Safety model](#safety-model)).
 
 ## The user journey in 5 steps
 
 1. **List.** The merchant mints or picks an item and lists it with a price, down payment, number of payments (1 to 12), interval, grace period and restocking fee. The item moves into the Layby contract at listing, so a listed item is always deliverable.
 2. **Check out.** The buyer picks how to pay:
    - **Wallet:** sign one EIP-3009 authorisation per payment (down payment plus each instalment), each for its exact amount and due window, then send one checkout transaction.
-   - **Smart account:** one transaction that approves Layby, starts the plan and gives the collector a session key that can only call `payNext` on this plan.
+   - **Smart account:** one transaction that approves Layby, starts the plan and gives the collector's key a session for this plan only (sessions are per key and plan, so each plan has its own) that can only call `payNext` on this plan.
 3. **Pay over time.** When each payment's window opens, the collector agent submits it. The buyer can also pay early from the plan page, and anyone can pay on the buyer's behalf.
 4. **Paid off.** The last payment releases the item to the buyer in the same transaction. The merchant gets the price minus a 1% protocol fee.
 5. **Missed payment or cancel.** If a payment is still unpaid when its grace period ends, anyone can foreclose: the item goes back to the merchant, the merchant keeps the restocking fee, and the buyer is refunded the rest of what they paid. The buyer can also cancel at any time, which settles the same way.
@@ -98,7 +98,7 @@ flowchart LR
   end
 
   subgraph Agent["Collector agent (collector/, Node)"]
-    Scan["scan: PlanStarted logs in 90-block chunks"]
+    Scan["scan: PlanStarted logs in 1000-block chunks"]
     Decide["decide: collect, userop, foreclose or wait"]
     Act["act: collect, foreclose, handleOps"]
   end
@@ -123,7 +123,7 @@ flowchart LR
 ```
 
 - **Layby.sol** holds every listed item and every payment in escrow until the plan settles. Settlement is one step: payoff, foreclose or cancel.
-- **LaybyAccount.sol** is a minimal ERC-4337 v0.7 account. The owner can do anything. A session key can only call one selector on one target for one plan id, a limited number of times, inside a time window, with capped gas and no paymaster.
+- **LaybyAccount.sol** is a minimal ERC-4337 v0.7 account. The owner can do anything. Sessions are stored per (key, plan id), so one collector key can serve several plans on one account. A session can only call one selector on one target for its plan id, a limited number of times, inside a time window, with capped gas and no paymaster.
 - **The collector** has no database. It rebuilds the plan list from `PlanStarted` logs, caches its scan cursor in `collector/.state.json`, and logs one JSON line per action. Its key only pays gas.
 - **The site** is plain HTML and JavaScript with a vendored ethers v6 build and no build step. It reads everything from the chain and links every transaction to the explorer. `?demo=1` runs it against a local fixture with no wallet.
 
@@ -290,12 +290,12 @@ const session = {
 };
 await account.connect(owner).executeBatch(
   [tUSD8, layby.target, account.target],
-  [ token.interface.encodeFunctionData("approve", [layby.target, price]),
+  [ token.interface.encodeFunctionData("approve", [layby.target, currentAllowance + price]), // never shrink: other plans pull from it too
     layby.interface.encodeFunctionData("checkout", [id, start]),
-    account.interface.encodeFunctionData("addSession", [collectorAddress, session]) ]);
+    account.interface.encodeFunctionData("addSession", [collectorAddress, session]) ]); // stored at sessions(collector, id)
 ```
 
-During `validateUserOp` the session path returns `SIG_VALIDATION_FAILED` unless all of these hold:
+During `validateUserOp` the session path reads the plan id from the call data, loads `sessions(key, planId)`, and returns `SIG_VALIDATION_FAILED` unless all of these hold:
 
 - the call is exactly `execute(session.target, 0, data)`, and `data` starts with `session.selector` followed by `session.planId`. The check follows the same ABI offset the decoder in `execute` will use, so the bytes checked are the bytes that run;
 - `usesLeft > 0` (decremented only when validation passes);
@@ -314,7 +314,7 @@ QDay hasn't published a bundler, so the collector is its own bundler. It builds 
 const op = {
   sender: account, nonce: await entryPoint.getNonce(account, 0n), initCode: "0x",
   callData: accountIface.encodeFunctionData("execute", [layby, 0n, laybyIface.encodeFunctionData("payNext", [id])]),
-  accountGasLimits: packUint128(300_000n, 200_000n),       // verification | call
+  accountGasLimits: packUint128(300_000n, 245_000n),       // verification | call (measured 160,764 x 1.5)
   preVerificationGas: 60_000n,
   gasFees: packUint128(fee, fee),                          // fee = min(2 x gasPrice, sessionMaxFeePerGas)
   paymasterAndData: "0x", signature: "0x",
@@ -323,29 +323,31 @@ await provider.call({ from: account, to: layby, data: payNextCalldata }); // a r
 const hash = await entryPoint.getUserOpHash(op);
 op.signature = ethers.concat([collector.address, collector.signingKey.sign(ethers.hashMessage(ethers.getBytes(hash))).serialized]);
 await entryPoint.handleOps.staticCall([op], collector.address);           // validation failures show up here
-await entryPoint.handleOps([op], collector.address, { gasLimit: 1_000_000n });
+const gasLimit = (await entryPoint.handleOps.estimateGas([op], collector.address)) * 13n / 10n; // 1,000,000 if the estimate fails
+await entryPoint.handleOps([op], collector.address, { gasLimit });
 ```
 
 The dry run matters because in v0.7 a validated op whose call reverts still uses up its nonce and one session use. Simulating first means a failing `payNext` (no balance, plan already settled) costs nothing.
 
 ### Aevum block timing
 
-Aevum can go a minute or more between blocks when the chain is quiet. Two things follow:
+Aevum makes a block about every second (about 85,000 a day), so the latest block's timestamp is chain time to within a second or two. Local clocks are not trusted: the machine this was built on ran 68 seconds fast.
 
-- **Plans start on the wall clock.** Checkout passes `start = floor(Date.now() / 1000)`, and the contract accepts any `start` within 300 seconds of the block time, as long as instalment 1 isn't already due.
-- **The collector keeps two clocks.** It judges "due" by the latest block timestamp. If the chain has been idle for 10 seconds past a window boundary, it sends anyway with a fixed gas limit and no simulation, because its own transaction will be mined in a fresh block after the boundary. It never sends anything but `foreclose` once `validBefore` has passed by either clock.
+- **Everything uses chain time.** The site, the collector and the e2e script measure `skew = local clock - latest block timestamp` on start and every minute, and use `chainNow = local clock - skew` wherever a time is chosen or compared: the checkout `start`, the schedule and "due" display, the signing budget, and every collector decision. The collector logs the skew at startup and warns when it is over 30 seconds.
+- **Plans start on chain time.** Checkout passes `start = chainNow`, and the contract accepts any `start` within 300 seconds of the block time, as long as instalment 1 isn't already due.
+- **The collector acts strictly on chain time.** `collect` and session UserOps are sent only while `validAfter < chainNow < validBefore - 5`, so a transaction is never mined after its window has closed; `foreclose` from `chainNow >= validBefore`. Every send is simulated first with `eth_estimateGas` (gas limit = estimate x 1.3), so a boundary misjudged by a second costs no gas.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#collector) for the full decision table.
 
 ## Safety model
 
-No key that Layby or the collector holds can move more than the one instalment currently due, and the collector's key only pays gas.
+No key that Layby or the collector holds can send the buyer's money anywhere but into Layby's escrow for that buyer's own plan. The collector's session key gets one `payNext` per use, per plan, at most `count` uses, inside the plan's dates, with capped gas; since `payNext` allows early payment, the most it can do is pay that one plan's remaining instalments early, never more than the plan's remaining balance. Its EOA only pays gas.
 
 | Key or actor | The most it can do | What limits it |
 |---|---|---|
 | **Buyer wallet** (wallet plans) | Sign N+1 authorisations. Cancel the plan (refund minus restock). Revoke any future authorisation on the token. Pay early. | Each signature is for one exact amount, paid to Layby only, valid only inside its window, with a nonce fixed per plan and payment. No open allowance is ever granted. |
 | **Smart-account owner** (smart-account plans) | Everything on the account: execute, add or revoke sessions, change the session fee cap. | It's the buyer's own key. The only allowance it grants is to the Layby contract, which can only pull from `msg.sender` and only through `checkout` and `payNext`. |
-| **Collector session key** | Make the buyer's account call `payNext(planId)` on Layby, at most `count` times, between `validAfter` and `validUntil`. Worst case: pays the remaining instalments earlier than scheduled, which the buyer already agreed to pay, and spends gas within the caps. | Exact target, selector and plan id. Use count. Time window enforced by the EntryPoint. Gas limits and fee cap. Paymasters forbidden. `payNext` itself pulls only the due instalment and only before its `validBefore`. The owner can `revokeSession` at any time. |
+| **Collector session key** (one session per plan) | Make the buyer's account call `payNext(planId)` on Layby, one call per use, at most `count` times, between `validAfter` and `validUntil`. Worst case: pays the remaining instalments earlier than scheduled, which the buyer already agreed to pay, and spends gas within the caps. | Exact target, selector and plan id. Use count. Time window enforced by the EntryPoint. Gas limits and fee cap. Paymasters forbidden. `payNext` itself pulls only the due instalment and only before its `validBefore`. The owner can `revokeSession(key, planId)` at any time, plan by plan. |
 | **Collector EOA** (same `COLLECTOR_KEY`) | Call `collect(id)`, which redeems only the stored authorisation for the next payment inside its window. Call `foreclose(id)` after a grace period has ended unpaid. Pay gas for `handleOps`. | Holds no funds and no allowance. Both functions are open to anyone, so the collector has no special power: if it goes down, the buyer can `payNext` and anyone can `collect` or `foreclose`. |
 | **Merchant** | List and delist its own unsold items. Set the restocking fee per listing. | `restockBps` is capped at 2000 (20%) and fixed once a plan starts. The merchant can't touch escrow, change a live plan or delist an item with an active plan. It's paid only at settlement. |
 | **Layby owner** (deployer) | Allow or disallow NFT contracts for new listings. Transfer ownership. | It can't move escrowed funds or items, change the fee (`feeBps` is immutable and capped at 300) or pause anything. Disallowing a contract doesn't affect existing listings. `renounceOwnership` is disabled, because without an owner the allowlist could never change again. |
@@ -354,14 +356,14 @@ No key that Layby or the collector holds can move more than the one instalment c
 Further controls:
 
 - **Exact-amount signatures** with fixed nonces `keccak256(chainid, layby, id, k)`, so an authorisation can't be replayed on another plan, contract or chain.
-- **Due windows.** `collect` reverts before `validAfter` and at or after `validBefore`. `foreclose` only works at or after `validBefore`. At every instant exactly one of "pay" or "foreclose" is possible, never both.
+- **Due windows.** `collect` works only while `validAfter < block.timestamp < validBefore` (it reverts at or before `validAfter`, and at or after `validBefore`). `payNext` works any time before `validBefore`. `foreclose` only works at or after `validBefore`. At every instant exactly one of "pay" (`payNext`, plus `collect` inside the window) or "foreclose" is possible, never both.
 - **Plans can't start overdue.** Checkout reverts if `start` is more than 300 seconds from now or if instalment 1 would already be due.
 - **Every signature is checked at checkout**, before anything is stored.
 - **`nonReentrant`** on every state-changing Layby entry point. Settlement writes the final status before any external call, and outgoing NFTs use `transferFrom`, so a recipient without a receiver hook can't block settlement.
 - **Allowlisted NFTs.** Only contracts the owner trusts can be listed. Stray `safeTransferFrom`s from anything else are refused.
 - **Solvency.** Each plan's escrow share is exactly what it paid in. Payoff pays out `price`, and foreclose or cancel pays out `paid`. The tests assert that the contract's balance returns to zero.
-- **Cancel and revoke.** The buyer can cancel a plan, call `cancelAuthorization` for any future nonce, or revoke the collector's session key. Each takes effect immediately.
-- **Audit trail.** Every step emits an event: `Listed`, `PlanStarted`, `Paid(id, k, amount, by)`, `PaidOff`, `Foreclosed(id, refund, restock)`, `Cancelled`, `NftAllowed`, `SessionAdded`, `SessionRevoked`. The plan page shows the full history with explorer links, and the collector writes one JSON line per action.
+- **Cancel and revoke.** The buyer can cancel a plan, call `cancelAuthorization` for any future nonce, or revoke the collector's session for any one plan. Each takes effect immediately.
+- **Audit trail.** Every step emits an event: `Listed`, `Delisted`, `PlanStarted`, `Paid(id, k, amount, by)`, `PaidOff`, `Foreclosed(id, refund, restock)`, `Cancelled`, `NftAllowed`, `SessionAdded`, `SessionRevoked`. The plan page shows the full history with explorer links, and the collector writes one JSON line per action.
 
 ## Environment variables
 
@@ -390,7 +392,7 @@ Requirements: Node 22 or later, npm, git. A browser wallet (MetaMask, OKX Wallet
 ### 1. Install and run the tests (no keys, no network)
 
 ```bash
-git clone <this repo> layby && cd layby
+git clone https://github.com/David07-ade/layby layby && cd layby
 npm ci
 npm test                 # contracts: Layby, LaybyAccount, MockUSD8, DemoPass (Hardhat, local)
 npm run test:collector   # collector decision, retry, scan and UserOp logic (node --test)
@@ -423,21 +425,13 @@ Go to https://faucet.qday.info and fund:
 ### 4. Deploy and verify
 
 ```bash
-npx hardhat run scripts/deploy.js --network aevum   # Layby + DemoPass, allowlists DemoPass
+npx hardhat run scripts/deploy.js --network aevum   # Layby + DemoPass + LaybyAccountFactory, allowlists DemoPass
 npx hardhat run scripts/verify.js --network aevum   # verifies on Blockscout
 ```
 
 `deploy.js` writes `deployments/aevum.json` (`chainId`, `layby`, `demoPass`, `token`, `feeRecipient`, `feeBps`, `entryPoint`, `deployBlock`). It refuses any chain other than 44005 or local Hardhat. On `--network hardhat` it deploys a mock tUSD8 instead.
 
-The smart-account path also needs `LaybyAccountFactory`, which `deploy.js` doesn't deploy. Deploy it from the Hardhat console and add it to `deployments/aevum.json`:
-
-```bash
-npx hardhat console --network aevum
-> const f = await (await ethers.getContractFactory("LaybyAccountFactory")).deploy("0x0000000071727De22E5E9d8BAf0edAc6f37da032")
-> await f.waitForDeployment(); await f.getAddress()
-```
-
-Then add `"accountFactory": "<address>"` and `"accountFactoryArgs": ["0x0000000071727De22E5E9d8BAf0edAc6f37da032"]` to `deployments/aevum.json` and re-run `verify.js`, which verifies the factory when those keys are present.
+`deploy.js` also deploys `LaybyAccountFactory` (for the smart-account path) and writes it as `accountFactory`, with its constructor args, so `verify.js` verifies it too. It also fills `site/config.js`.
 
 ### 5. Run the end-to-end script (optional, prints explorer links)
 
@@ -492,13 +486,13 @@ Transaction links from `scripts/e2e-testnet.js` on Aevum testnet. The full logs 
 
 - **Testnet only.** tUSD8 and tQDAY have no value. The contracts are unaudited.
 - **No public bundler, paymaster or SDK on Aevum yet.** The collector bundles its own UserOperations with `handleOps`, and the smart account pays its own gas in tQDAY. Session-key ops are not allowed to use a paymaster at all, so a leaked key can't attach one. When QDay publishes its stack, the same ops can go to a public bundler.
-- **N wallet prompts on the wallet path.** Every EIP-3009 authorisation is its own EIP-712 signature, so "pay in 4" means 5 prompts (down payment plus 4). The site shows "Signature 2 of 5: 12.50 tUSD8, due 14 Dec" on each one. Because `start` is fixed before signing, the site gives a signing budget (`max(30, min(240, interval - 45))` seconds) and restarts with a fresh schedule if it runs out. The smart-account path needs one transaction.
-- **Aevum block cadence.** Blocks can be a minute or more apart, so plans start on the wall clock, demo plans use 120-second windows (the contract minimum is 60), and the collector sends without a simulation on an idle chain. See [Aevum block timing](#aevum-block-timing).
+- **N wallet prompts on the wallet path.** Every EIP-3009 authorisation is its own EIP-712 signature, so "pay in 4" means 5 prompts (down payment plus 4). The site shows "Signature 2 of 5: 12.50 tUSD8, due 14 Dec" on each one. Because `start` is fixed before signing, the site gives a signing budget (`max(30, min(240, interval - 45))` seconds) and restarts with a fresh schedule if it runs out. The smart-account path needs one transaction. Checkout gas, measured on an Aevum fork with the real tUSD8: `checkoutWithAuths` with 12 instalments about 1.05M (the block gas limit is 30M); the smart-account batch (approve + checkout + session) about 214k.
+- **Aevum block cadence and clocks.** Blocks come about every second. Nothing trusts the local clock: the site, collector and e2e script use chain time (local clock minus its measured skew to the latest block). The sell form's demo presets use 2- and 3-minute intervals with 90 and 120 seconds of grace; the form requires an interval of at least 2 minutes and a grace of at least 60 seconds (the contract minimum interval is 60). See [Aevum block timing](#aevum-block-timing).
 - **Hardhat is pinned to 2.20.1** for reproducibility. That release runs its EVM in pure JavaScript, with no native binary to download or allow. It tops out at the Shanghai hardfork, so contracts compile for `evmVersion: shanghai`, and `@openzeppelin/contracts` is pinned to 5.1.0 because later 5.x releases use `mcopy`, a Cancun opcode.
 - **Forking needs a local proxy.** Aevum's block headers carry a `withdrawalsRoot` but omit the `withdrawals` list. Hardhat 2.20.1's fork code then treats them as pre-Shanghai and rejects the header. `scripts/fork-proxy.js` listens on `127.0.0.1` only and adds `withdrawals: []` to any block result that has a `withdrawalsRoot` and no list. Aevum's root is the empty-trie root, so the patched block is consistent. The proxy is test infrastructure only: deploy, collector and site talk to the RPC directly.
 - **A failed session-key op still uses one session use** (ERC-4337 v0.7 keeps validation state when the call reverts). The collector dry-runs `payNext` first, so this only happens if state changes between the dry run and the block.
 - **A buyer that the token blacklists would block foreclose**, because the refund transfer to them would revert. tUSD8's blacklist is admin-controlled, and on testnet this is low risk. A pull-based refund (the buyer claims it) would remove it.
-- **Event scans need `deployBlock`.** The site and collector read logs in chunks from the deploy block, because the RPC limits log ranges. With `deployBlock: 0` the site scans only the last 200,000 blocks.
+- **Log scans are capped at 1000 blocks.** The Aevum RPC refuses `eth_getLogs` ranges over 1000 blocks, so the collector reads `PlanStarted` in 1000-block chunks from `deployBlock` once and then from its saved cursor. The site never scans from `deployBlock`: listings, plans and smart-account sessions come from contract views, and one plan's history is read from the block of its start time onwards (found by a ~1 block/s guess and a binary search), filtered on the plan id, and cached in localStorage.
 
 ## Business model
 
