@@ -39,10 +39,17 @@
     const restock = (BigInt(l.price) * BigInt(l.restockBps)) / 10000n;
     const sigCount = rows.length;
     let bal = null;
-    if (ctx.me) { try { bal = await ctx.api.balance(ctx.me); } catch (_) { bal = null; } }
+    const smartOk = ctx.demo || !!window.LAYBY.accountFactory;
+    let acct = null;
+    if (ctx.me) {
+      try { bal = await ctx.api.balance(ctx.me); } catch (_) { bal = null; }
+      if (smartOk) { try { acct = await ctx.api.account(ctx.me); } catch (_) { acct = null; } }
+    }
     if (ctx.stale()) return;
     const short = bal && bal.token < rows[0].amount;
-    const smartOk = ctx.demo || !!window.LAYBY.accountFactory;
+    const acctLowGas = !!(acct && acct.deployed && BigInt(acct.gas || 0n) < window.LaybyUI.MIN_ACCOUNT_GAS);
+    const budget = S.maxSigning(l.interval);
+    const budgetText = budget >= 120 ? `${Math.floor(budget / 60)} minutes` : `${budget} seconds`;
 
     ctx.view.innerHTML = h`
       <nav class="crumbs" aria-label="Breadcrumb"><a href="#/">Shop</a></nav>
@@ -79,12 +86,13 @@
         <div class="ways">
           <article class="way">
             <h3>Pay with wallet</h3>
-            <p>Your wallet asks you to sign ${sigCount} times, once per payment, each for its exact amount and time window. Then one transaction starts the plan. No allowance is granted.</p>
+            <p>Your wallet asks you to sign ${sigCount} times, once per payment, each for its exact amount and time window. Then one transaction starts the plan. No allowance is granted. Sign them all within ${budgetText}, or the schedule moves and you'll be asked again.</p>
             <button class="btn" id="pay-wallet">${ctx.me ? `Sign ${sigCount} payments and start` : "Connect wallet to pay"}</button>
           </article>
           <article class="way">
             <h3>Pay with smart account</h3>
             <p>One transaction from your Layby smart account approves this plan's total, starts it, and gives the collector a key that can only pay this plan's next instalment.</p>
+            ${acctLowGas ? h`<p class="balance warn">Your account needs a little tQDAY so the collector can pay for each instalment. <a href="#/account">Add tQDAY on the Account page</a>.</p>` : ""}
             ${smartOk
               ? h`<button class="btn btn-quiet" id="pay-account">${ctx.me ? "Start with smart account" : "Connect wallet to pay"}</button>`
               : h`<p class="muted">Smart accounts aren't set up on this deployment yet.</p>`}
@@ -129,10 +137,11 @@
       strip.hidden = true;
       $("#pay-wallet").disabled = true;
       const ok = await act(e.currentTarget, $("#log"), async (L) => {
-        if (!ctx.demo) {
-          const acct = await ctx.api.account(ctx.me);
-          if (!acct || !acct.deployed) throw window.LaybyErrors.plain("Create your smart account on the Account page first.");
-          if (acct.balance < BigInt(l.price)) throw window.LaybyErrors.plain(`Your smart account needs ${tok(l.price)}. Fund it on the Account page.`);
+        const a = await ctx.api.account(ctx.me);
+        if (!a || !a.deployed) throw window.LaybyErrors.plain("Create your smart account on the Account page first.");
+        if (a.balance < BigInt(l.price)) throw window.LaybyErrors.plain(`Your smart account needs ${tok(l.price)}. Fund it on the Account page.`);
+        if (BigInt(a.gas || 0n) < window.LaybyUI.MIN_ACCOUNT_GAS) {
+          throw window.LaybyErrors.plain("Your account needs a little tQDAY so the collector can pay for each instalment. Add at least 0.02 tQDAY on the Account page. Nothing was paid.");
         }
         await ctx.api.checkoutAccount(L, id);
       });

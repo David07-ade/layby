@@ -18,13 +18,14 @@
     }
     const [now, a, bal] = await Promise.all([ctx.api.now(), ctx.api.account(ctx.me), ctx.api.balance(ctx.me)]);
     if (ctx.stale()) return;
+    const lowGas = BigInt(a.gas || 0n) < window.LaybyUI.MIN_ACCOUNT_GAS;
     const active = a.sessions.filter((s) => s.active);
     const past = a.sessions.filter((s) => !s.active);
     const sessionRow = (s) => h`<li class="key-row">
       <div>
         <p class="plan-name">Plan ${s.session.planId}: next instalment only</p>
         <p class="sub">Key ${addrLink(s.key)}. ${s.active
-          ? `${s.session.usesLeft} payment${s.session.usesLeft === 1 ? "" : "s"} left, valid until ${F.when(s.session.validUntil)}.`
+          ? `${s.session.usesLeft} payment${s.session.usesLeft === 1 ? "" : "s"} left, ${s.session.validUntil === 0 ? "no end date" : `valid until ${F.when(s.session.validUntil)}`}.`
           : s.session.usesLeft === 0 ? "Used up or revoked." : `Expired ${F.when(s.session.validUntil)}.`}</p>
       </div>
       ${s.active ? h`<button class="btn btn-small btn-danger-quiet" data-revoke="${s.key}">Revoke</button>` : h`<a class="btn btn-small btn-quiet" href="#/plan/${s.session.planId}">See plan</a>`}
@@ -33,17 +34,29 @@
     ctx.view.innerHTML = h`${intro}
       <dl class="facts">
         <div><dt>Smart account</dt><dd>${addrLink(a.address)}</dd></div>
-        <div><dt>In the account</dt><dd>${a.deployed ? tok(a.balance) : "Not created yet"}</dd></div>
+        <div><dt>tUSD8 in the account</dt><dd>${a.deployed ? tok(a.balance) : "Not created yet"}</dd></div>
+        <div><dt>tQDAY for fees</dt><dd class="${a.deployed && lowGas ? "warn" : ""}">${a.deployed ? `${F.units(a.gas, 18)} tQDAY` : "None yet"}</dd></div>
         <div><dt>In your wallet</dt><dd>${tok(bal.token)}</dd></div>
       </dl>
       <section class="block account-grid">
-        ${a.deployed ? h`<form class="form" id="fund-form" novalidate>
+        ${a.deployed ? h`<div class="stack">
+          <form class="form" id="fund-form" novalidate>
             <h2>Add tUSD8</h2>
             <p class="sub">Move tUSD8 from your wallet into the account. Plans paid from it need the full plan price there at checkout.</p>
             <label class="f"><span>Amount in tUSD8</span><input name="amount" inputmode="decimal" value="50"></label>
             <button class="btn" id="fund-btn" type="submit">Add tUSD8</button>
             <div id="fund-log"></div>
-          </form>`
+          </form>
+          <form class="form" id="gas-form" novalidate>
+            <h2>Add tQDAY for fees</h2>
+            <p class="sub">${lowGas
+              ? "Your account needs a little tQDAY so the collector can pay for each instalment. "
+              : ""}When the collector pays an instalment from this account, the account pays that transaction's network fee itself. About 0.05 tQDAY covers many payments.</p>
+            <label class="f"><span>Amount in tQDAY</span><input name="amount" inputmode="decimal" value="0.05"></label>
+            <button class="btn${lowGas ? "" : " btn-quiet"}" id="gas-btn" type="submit">Add tQDAY</button>
+            <div id="gas-log"></div>
+          </form>
+        </div>`
         : h`<div class="form">
             <h2>Create your smart account</h2>
             <p class="sub">One transaction. The address above is fixed for your wallet, so you can see it before it exists.</p>
@@ -64,6 +77,12 @@
     if (fund) fund.onsubmit = async (e) => {
       e.preventDefault();
       const ok = await act($("#fund-btn"), $("#fund-log"), (L) => ctx.api.fundAccount(L, a.address, F.parseUnits(fund.amount.value, window.LAYBY.tokenDecimals)));
+      if (ok) setTimeout(() => ctx.refresh(), 1400);
+    };
+    const gas = $("#gas-form");
+    if (gas) gas.onsubmit = async (e) => {
+      e.preventDefault();
+      const ok = await act($("#gas-btn"), $("#gas-log"), (L) => ctx.api.fundGas(L, a.address, F.parseUnits(gas.amount.value, 18)));
       if (ok) setTimeout(() => ctx.refresh(), 1400);
     };
     ctx.view.querySelectorAll("[data-revoke]").forEach((b) => {

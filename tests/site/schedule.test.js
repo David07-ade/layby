@@ -27,6 +27,13 @@ test("settled plans", () => {
   assert.deepEqual(S.rows(L, { start: 1000, status: 5, paidCount: 0 }, 1010).map((r) => r.state), ["paid", "void", "void", "void"]);
 });
 
+test("signing budget: min(240, interval - 45), never below 30", () => {
+  assert.equal(S.maxSigning(120), 75);
+  assert.equal(S.maxSigning(180), 135);
+  assert.equal(S.maxSigning(604800), 240);
+  assert.equal(S.maxSigning(60), 30);
+});
+
 test("preview before checkout", () => {
   const r = S.rows(L, null, 5000);
   assert.deepEqual(r.map((x) => x.state), ["now", "upcoming", "upcoming", "upcoming"]);

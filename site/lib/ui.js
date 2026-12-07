@@ -45,7 +45,7 @@
         <span class="dot" aria-hidden="true">${raw(DOT[r.state] || "")}</span>
         <span class="st-body">
           <span class="st-amt">${tok(r.amount)}</span>
-          <span class="st-when">${label}<br>${r.k === 0 ? when.charAt(0).toUpperCase() + when.slice(1) : when}</span>
+          <span class="st-when"><span class="st-lbl">${label}<span class="sr">,</span></span> <span class="st-date">${when.charAt(0).toUpperCase() + when.slice(1)}</span></span>
           <span class="st-note">${note}${r.tx ? h`. ${txLink(r.tx, "Receipt")}` : ""}</span>
         </span>
       </li>`;
@@ -144,5 +144,8 @@
   let fitTimer;
   window.addEventListener("resize", () => { clearTimeout(fitTimer); fitTimer = setTimeout(() => fitRails(), 80); });
 
-  window.LaybyUI = { h, raw, esc, $, $$, tok, txUrl, txLink, addrLink, addrUrl, rail, split, log, act, fitRails, STATE_TEXT };
+  // A smart account pays its own gas to the EntryPoint when the collector submits an instalment (no paymaster).
+  const MIN_ACCOUNT_GAS = 20_000_000_000_000_000n; // 0.02 tQDAY
+
+  window.LaybyUI = { MIN_ACCOUNT_GAS, h, raw, esc, $, $$, tok, txUrl, txLink, addrLink, addrUrl, rail, split, log, act, fitRails, STATE_TEXT };
 })();

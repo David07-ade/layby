@@ -7,6 +7,7 @@
 
   function chip(it, rows) {
     const name = F.statusName(it.status);
+    if (name === "Active" && it.stopped) return h`<span class="chip chip-missed">Payments stopped</span>`;
     if (name === "Active" && rows.some((r) => r.state === "missed")) return h`<span class="chip chip-missed">Missed payment</span>`;
     if (name === "Active" && rows.some((r) => r.state === "grace")) return h`<span class="chip chip-grace">In grace</span>`;
     const cls = { Active: "chip-active", PaidOff: "chip-done", Foreclosed: "chip-missed", Cancelled: "chip-quiet" }[name] || "chip-quiet";

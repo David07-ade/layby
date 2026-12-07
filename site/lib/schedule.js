@@ -62,5 +62,9 @@
     return Math.min(1, Math.max(0, (Number(now) - start) / span));
   }
 
-  return { STATUS, amountOf, windowOf, rows, nowAt };
+  /// Seconds a wallet checkout may spend signing before the schedule must restart. The contract needs
+  /// |start - block time| <= 300 and start + interval > block time; 45 s is left for the tx to be included.
+  const maxSigning = (interval) => Math.max(30, Math.min(240, Number(interval) - 45));
+
+  return { STATUS, amountOf, windowOf, rows, nowAt, maxSigning };
 });
