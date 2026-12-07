@@ -44,7 +44,7 @@ const Status = ["None", "Listed", "Active", "PaidOff", "Foreclosed", "Cancelled"
 
 // 2-minute instalments with a 2-minute grace, like the site's demo presets. Aevum makes a block
 // about every second, so every window is seen many times over.
-const PLAN = { price: 20_000000n, downBps: 2500, count: 3, interval: 120, grace: 120, restockBps: 1000 };
+const PLAN = { price: BigInt(process.env.E2E_PRICE || "20000000"), downBps: 2500, count: 3, interval: 120, grace: 120, restockBps: 1000 };
 const BUYER_GAS = ethers.parseEther("0.2");
 const ACCOUNT_GAS = ethers.parseEther("0.5"); // the smart account pays its own UserOp gas
 const ACCOUNT_TIMEOUT_S = 1800n; // give up on the account run this long after the last window
