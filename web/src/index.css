@@ -1,0 +1,84 @@
+@font-face { font-family: "Familjen Grotesk"; src: url("/fonts/familjen-grotesk.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "Atkinson Hyperlegible"; src: url("/fonts/atkinson-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Atkinson Hyperlegible"; src: url("/fonts/atkinson-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+  Layby v2 palette. Deep teal ink, mint, sea; brick only for money at risk, honey only for "due now".
+  Light: ink #0C2D29 on paper #EEF4F1. Dark: paper-mint #E3F1EB on pine-night #071C1A.
+*/
+:root {
+  --bg: 238 244 241;       /* #EEF4F1 paper, cool */
+  --surface: 255 255 255;
+  --raised: 247 251 249;
+  --ink: 12 45 41;         /* #0C2D29 */
+  --soft: 61 92 86;        /* secondary text, 7:1 on paper */
+  --line: 12 45 41;        /* used with alpha */
+  --mint: 125 220 191;     /* #7DDCBF */
+  --sea: 27 107 95;        /* #1B6B5F, primary action */
+  --onsea: 255 255 255;
+  --brick: 178 58 46;      /* #B23A2E */
+  --honey: 166 118 22;     /* due-now text, AA on white */
+  --shadow: 12 45 41;
+  color-scheme: light;
+}
+.dark {
+  --bg: 7 28 26;           /* #071C1A */
+  --surface: 12 39 36;     /* #0C2724 */
+  --raised: 17 50 46;
+  --ink: 227 241 235;      /* #E3F1EB */
+  --soft: 160 192 183;
+  --line: 160 220 200;
+  --mint: 125 220 191;
+  --sea: 125 220 191;      /* primary action becomes mint on dark */
+  --onsea: 7 28 26;
+  --brick: 240 128 112;
+  --honey: 236 196 104;
+  --shadow: 0 0 0;
+  color-scheme: dark;
+}
+
+html { -webkit-text-size-adjust: 100%; }
+body {
+  @apply bg-bg text-ink font-body antialiased;
+  font-variant-numeric: tabular-nums;
+  overflow-x: hidden;
+}
+h1, h2, h3 { @apply font-display; letter-spacing: -0.015em; }
+::selection { background: rgb(var(--mint) / .55); color: rgb(12 45 41); }
+
+:focus-visible { outline: 3px solid rgb(var(--sea)); outline-offset: 3px; border-radius: 6px; }
+.dark :focus-visible { outline-color: rgb(var(--mint)); }
+
+@layer components {
+  .card { @apply bg-surface rounded-lg border border-line/10 shadow-lift; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-md px-4 py-2.5 font-display font-semibold text-[0.95rem] transition-[background,color,box-shadow,transform] duration-150 disabled:opacity-50 disabled:cursor-not-allowed select-none; min-height: 44px; }
+  .btn-primary { @apply btn bg-sea text-onsea hover:brightness-110 active:translate-y-px; }
+  .btn-quiet { @apply btn bg-transparent text-ink border border-line/25 hover:bg-line/5; }
+  .btn-danger { @apply btn bg-brick text-white hover:brightness-110; }
+  .btn-danger-quiet { @apply btn bg-transparent text-brick border border-brick/40 hover:bg-brick/5; }
+  .btn-sm { min-height: 36px; @apply px-3 py-1.5 text-sm; }
+  .field { @apply w-full rounded-md border border-line/25 bg-raised px-3 py-2.5 text-ink placeholder:text-soft/70 focus:border-sea; min-height: 44px; }
+  .label { @apply block text-sm font-bold text-soft mb-1.5; }
+  .term { @apply underline decoration-dotted decoration-2 underline-offset-4 decoration-sea/60 cursor-help; }
+  .link { @apply underline decoration-1 underline-offset-[3px] decoration-line/40 hover:decoration-sea; }
+}
+
+/* the background drift; off when the visitor asks for less motion */
+@keyframes drift { 0% { transform: translate3d(0,0,0) rotate(0deg); } 100% { transform: translate3d(0,0,0) rotate(360deg); } }
+@keyframes breathe { 0%, 100% { opacity: .55; } 50% { opacity: .9; } }
+@keyframes pulse-ring { 0% { transform: scale(1); opacity: .7; } 100% { transform: scale(1.9); opacity: 0; } }
+.drift { animation: drift 120s linear infinite; transform-origin: 50% 50%; }
+.drift-rev { animation: drift 160s linear infinite reverse; transform-origin: 50% 50%; }
+.breathe { animation: breathe 9s ease-in-out infinite; }
+.pulse-ring { animation: pulse-ring 1.8s ease-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .drift, .drift-rev, .breathe, .pulse-ring { animation: none !important; }
+  *, *::before, *::after { transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

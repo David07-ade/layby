@@ -33,4 +33,6 @@ export const aevum = defineChain({
 });
 
 export const txUrl = (h: string) => `${CFG.explorer}/tx/${h}`;
+/** Demo fixtures pad their fake hashes with "d"; those get no explorer link. */
+export const isRealTx = (h?: string | null) => !!h && !/^0xd{12}/.test(h);
 export const addrUrl = (a: string) => `${CFG.explorer}/address/${a}`;

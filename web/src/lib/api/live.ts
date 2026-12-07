@@ -24,7 +24,7 @@ import { demoPassAbi } from "../../abi/demoPass";
 import { CFG, aevum } from "../config";
 import { createClock, blockAtOrBefore, chunkRanges, planScanTime, pool, approveTarget } from "../chaintime";
 import { maxSigning, windowOf, refundOf, type Listing, type Plan } from "../schedule";
-import { authTypedData, CANCEL_TYPES, domainOf, splitSig, type LaybyReader, type TokenReader } from "../sign";
+import { authTypedData, CANCEL_TYPES, domainOf, splitSig, type LaybyReader, type TokenReader, type Sig } from "../sign";
 import { checkoutAccountBatch, payNowBatch } from "../txplan";
 import { plain } from "../errors";
 import { tok, when } from "../format";
@@ -187,9 +187,11 @@ export function createLiveApi(getWallet: () => Promise<Wallet>): Api {
       } catch {
         /* not a DemoPass */
       }
+      // Passes minted by the e2e scripts carry a placeholder URI with no JSON; name them plainly.
+      const isPass = l.nft.toLowerCase() === CFG.demoPass.toLowerCase();
       metaCache.set(key, {
-        name: (meta && String(meta.name || "").slice(0, 80)) || `Item #${l.tokenId}`,
-        kind: (meta && String(meta.kind || meta.description || "").slice(0, 80)) || "Digital item",
+        name: (meta && String(meta.name || "").slice(0, 80)) || (isPass ? `Layby demo pass #${l.tokenId}` : `Item #${l.tokenId}`),
+        kind: (meta && String(meta.kind || meta.description || "").slice(0, 80)) || (isPass ? "Event pass" : "Digital item"),
       });
     }
     return metaCache.get(key)!;
@@ -339,7 +341,7 @@ export function createLiveApi(getWallet: () => Promise<Wallet>): Api {
         const t0 = Date.now(); // elapsed time is local (an offset cancels out)
         const elapsed = () => (Date.now() - t0) / 1000;
         const payloads = await authTypedData({ token: tokenReader, layby: laybyReader, buyer: w.account.address, id: bid, start: BigInt(start), chainId: CFG.chainId });
-        const sigs = [];
+        const sigs: Sig[] = [];
         let late = false;
         for (let i = 0; i < payloads.length; i++) {
           const p = payloads[i];
