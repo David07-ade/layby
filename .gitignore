@@ -1,0 +1,6 @@
+.superpowers/
+node_modules/
+artifacts/
+cache/
+.env
+collector/.state.json
