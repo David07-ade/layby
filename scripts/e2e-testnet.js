@@ -33,9 +33,14 @@ const ENV = path.join(ROOT, ".env");
 const EXPLORER = "https://explorer-test.qday.info";
 const Status = ["None", "Listed", "Active", "PaidOff", "Foreclosed", "Cancelled", "Delisted"];
 
-const PLAN = { price: 20_000000n, downBps: 2500, count: 3, interval: 60, grace: 60, restockBps: 1000 };
+// 120s windows: Aevum blocks can be slow / on demand, so a 60s window could open and close unseen.
+const PLAN = { price: 20_000000n, downBps: 2500, count: 3, interval: 120, grace: 120, restockBps: 1000 };
 const BUYER_GAS = ethers.parseEther("0.2");
 const POLL_MS = 3000;
+const STALE_AFTER_S = 10n; // live: no block this long past a target means the chain is idle; send anyway
+const GAS = { collect: 300_000n, foreclose: 400_000n };
+const wallClock = () => BigInt(Math.floor(Date.now() / 1000));
+const reason = (e) => (e.shortMessage || e.message).split("\n")[0];
 
 // ---------------------------------------------------------------- helpers
 
@@ -75,14 +80,33 @@ async function main() {
     return BigInt((await ethers.provider.getBlock("latest")).timestamp);
   }
   // Wait until the latest block's timestamp is >= t (local: time-travel).
+  // Live: polls the latest block. If blocks are on demand and none has appeared by wall clock
+  // t + STALE_AFTER_S, returns "stale": a tx sent now will itself be mined after t.
   async function waitUntil(t) {
     if (local) {
       const n = await now();
       if (n < t) await network.provider.send("evm_increaseTime", [Number(t - n)]);
       await network.provider.send("evm_mine");
-      return;
+      return "block";
     }
-    while ((await now()) < t) await sleep(POLL_MS);
+    let lastLog = 0;
+    for (;;) {
+      const b = await now();
+      if (b >= t) return "block";
+      if (wallClock() >= t + STALE_AFTER_S) return "stale";
+      if (Date.now() - lastLog > 30000) {
+        console.log(`  waiting: latest block ${b}, target ${t}`);
+        lastLog = Date.now();
+      }
+      await sleep(POLL_MS);
+    }
+  }
+  // Best-known chain time: the latest block, or the wall clock if the chain is idle.
+  async function chainNow() {
+    const b = await now();
+    if (local) return b;
+    const w = wallClock();
+    return b > w ? b : w;
   }
 
   // ------------------------------------------------------------ accounts
@@ -119,7 +143,7 @@ async function main() {
     await send("Merchant approves Layby for Demo Pass", pass.setApprovalForAll(d.layby, true));
   }
   const listRc = await send(
-    `List pass #${tokenId}: price ${fmt(PLAN.price)}, 25% down, 3 instalments, every 60s, 60s grace, 10% restock`,
+    `List pass #${tokenId}: price ${fmt(PLAN.price)}, 25% down, ${PLAN.count} instalments, every ${PLAN.interval}s, ${PLAN.grace}s grace, 10% restock`,
     layby.list(d.demoPass, tokenId, PLAN.price, PLAN.downBps, PLAN.count, PLAN.interval, PLAN.grace, PLAN.restockBps),
   );
   const id = listRc.logs.map((l) => { try { return layby.interface.parseLog(l); } catch { return null; } })
@@ -145,7 +169,9 @@ async function main() {
   }
 
   // ------------------------------------------------------------ checkout
-  const start = await now();
+  // Wall clock ≈ the timestamp the checkout tx will be mined at (the latest block may be stale).
+  // Locally the chain can run a few seconds ahead of the wall clock; that is within the 300s slack.
+  const start = wallClock();
   const sigs = await sign.signAuths(ethers, {
     token: token.connect(buyer), buyer, layby, id, start,
     onProgress: (i, n) => console.log(`  signing authorisation ${i} of ${n}`),
@@ -160,32 +186,41 @@ async function main() {
     const st = Number(await layby.status(id));
     if (st !== 2) break;
     const nd = await layby.nextDue(id);
-    await waitUntil(nd.validAfter + 1n);
+    const label = `Collect instalment ${nd.k} of ${PLAN.count} (${fmt(nd.amount)})`;
 
     let paid = false;
     while (!paid) {
+      const how = await waitUntil(nd.validAfter + 1n);
       try {
-        await c.collect.staticCall(id);
-        await send(`Collect instalment ${nd.k} of ${PLAN.count} (${fmt(nd.amount)})`, c.collect(id));
+        if (how === "stale" && (await now()) <= nd.validAfter) {
+          // a simulation would run on the stale latest block and say NotDue; the tx itself mines now
+          await send(`${label} [sent on an idle chain]`, c.collect(id, { gasLimit: GAS.collect }));
+        } else {
+          await c.collect.staticCall(id);
+          await send(label, c.collect(id));
+        }
         paid = true;
       } catch (e) {
-        if ((await now()) + 1n >= nd.validBefore) {
-          step(`Collect instalment ${nd.k} failed (${(e.shortMessage || e.message).split("\n")[0]}); its window closed`);
+        if ((await chainNow()) + 1n >= nd.validBefore) {
+          step(`Collect instalment ${nd.k} failed (${reason(e)}); its window closed`);
           break;
         }
         if (local) {
           // locally nothing changes by waiting: treat as a real failure and skip to the window's end
-          step(`Collect instalment ${nd.k} reverted (${(e.shortMessage || e.message).split("\n")[0]}); waiting out the grace period`);
-          await waitUntil(nd.validBefore);
+          step(`Collect instalment ${nd.k} reverted (${reason(e)}); waiting out the grace period`);
           break;
         }
+        console.log(`  collect ${nd.k} not accepted yet (${reason(e)}); retrying`);
         await sleep(POLL_MS); // live: retry until the window closes
       }
     }
     if (!paid) {
       if (MODE !== "foreclose") throw new Error(`Instalment ${nd.k} could not be collected in auth mode`);
-      await waitUntil(nd.validBefore);
-      const rc = await send(`Foreclose plan ${id} (instalment ${nd.k} unpaid after grace)`, c.foreclose(id));
+      const how = await waitUntil(nd.validBefore);
+      const fLabel = `Foreclose plan ${id} (instalment ${nd.k} unpaid after grace)`;
+      const rc = how === "stale" && (await now()) < nd.validBefore
+        ? await send(`${fLabel} [sent on an idle chain]`, c.foreclose(id, { gasLimit: GAS.foreclose }))
+        : await send(fLabel, c.foreclose(id));
       const ev = rc.logs.map((l) => { try { return layby.interface.parseLog(l); } catch { return null; } })
         .find((e) => e && e.name === "Foreclosed");
       step(`Refund to buyer: ${fmt(ev.args.refund)}; restock fee to merchant: ${fmt(ev.args.restock)}`);
