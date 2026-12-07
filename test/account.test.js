@@ -102,7 +102,9 @@ describeFork("LaybyAccount on Aevum fork (real EntryPoint v0.7)", function () {
     await token.mint(cfAddr, 100n);
     const initCode = ethers.concat([await factory.getAddress(), factory.interface.encodeFunctionData("createAccount", [owner.address, salt])]);
     const cd = execData(await token.getAddress(), 0, token.interface.encodeFunctionData("transfer", [other.address, 40n]));
-    const op = await sendOp(baseOp(cfAddr, await ep.getNonce(cfAddr, 0), cd, initCode), owner);
+    const deployOp = baseOp(cfAddr, await ep.getNonce(cfAddr, 0), cd, initCode);
+    deployOp.accountGasLimits = packUints(3_000_000n, 500_000n); // account deployment needs more verification gas
+    const op = await sendOp(deployOp, owner);
     await expect(handle(op)).to.changeTokenBalances(token, [cfAddr, other], [-40n, 40n]);
     expect(await ethers.provider.getCode(cfAddr)).to.not.equal("0x");
     // signature from someone else is rejected
