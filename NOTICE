@@ -1,0 +1,73 @@
+Layby
+Copyright (c) 2026 Layby contributors
+Licensed under the MIT License (see LICENSE).
+
+This project includes or depends on the third-party work listed below. Each item
+keeps its own licence.
+
+-------------------------------------------------------------------------------
+Code compiled into the contracts
+-------------------------------------------------------------------------------
+
+OpenZeppelin Contracts 5.1.0
+  https://github.com/OpenZeppelin/openzeppelin-contracts
+  Licence: MIT. Copyright (c) 2016-2024 Zeppelin Group Ltd.
+  Imported (not copied) from the npm package @openzeppelin/contracts:
+    access/Ownable, utils/ReentrancyGuard, utils/cryptography/ECDSA,
+    utils/cryptography/MessageHashUtils, utils/cryptography/EIP712,
+    utils/Create2, utils/Nonces, token/ERC20/ERC20, token/ERC20/IERC20,
+    token/ERC20/utils/SafeERC20, token/ERC20/extensions/IERC20Permit,
+    token/ERC721/IERC721, token/ERC721/IERC721Receiver,
+    token/ERC721/extensions/ERC721URIStorage.
+
+-------------------------------------------------------------------------------
+Code shipped with the site
+-------------------------------------------------------------------------------
+
+ethers.js 6.17.0 (site/vendor/ethers.umd.min.js, the unmodified UMD build from
+ethers/dist/ethers.umd.min.js in the npm package)
+  https://github.com/ethers-io/ethers.js
+  Licence: MIT. Copyright (c) 2016-2025 Richard Moore.
+
+Familjen Grotesk (site/fonts/familjen-grotesk.woff2)
+  Copyright (c) The Familjen Grotesk Project Authors.
+  Licence: SIL Open Font License 1.1, https://openfontlicense.org
+  Latin subset as served by Google Fonts, self-hosted.
+
+Atkinson Hyperlegible (site/fonts/atkinson-400.woff2, site/fonts/atkinson-700.woff2)
+  Copyright (c) Braille Institute of America.
+  Licence: SIL Open Font License 1.1, https://openfontlicense.org
+  Latin subset as served by Google Fonts, self-hosted.
+
+The font notice is repeated in site/fonts/LICENSE.txt.
+
+-------------------------------------------------------------------------------
+Development tools (not distributed)
+-------------------------------------------------------------------------------
+
+Hardhat 2.20.1 (MIT), @nomicfoundation/hardhat-ethers 3.0.9 (MIT),
+@nomicfoundation/hardhat-chai-matchers 2.0.9 (MIT),
+@nomicfoundation/hardhat-verify 2.0.13 (MIT),
+@nomicfoundation/hardhat-network-helpers 1.0.13 (MIT), ethers 6.17.0 (MIT),
+chai 4.5.0 (MIT), dotenv 18.0.10 (BSD-2-Clause).
+
+-------------------------------------------------------------------------------
+Specifications implemented from their text (no code copied)
+-------------------------------------------------------------------------------
+
+ERC-4337 (Account Abstraction), EntryPoint v0.7 interface and PackedUserOperation
+layout: contracts/aa/PackedUserOperation.sol and contracts/aa/IEntryPointMin.sol
+were written from the ERC text. No code from @account-abstraction/contracts
+(GPL-3.0) is used.
+
+EIP-3009 (Transfer With Authorization) and EIP-712 (typed structured data): the
+ReceiveWithAuthorization and CancelAuthorization type strings and the
+FiatToken v2 behaviour mirrored in contracts/interfaces/IERC3009.sol and
+contracts/test/MockUSD8.sol follow the EIP text and the public tUSD8 interface.
+
+EIP-2612 (permit): the Permit type string in contracts/test/MockUSD8.sol follows
+the EIP text.
+
+ERC and EIP texts are published under CC0.
+
+No other borrowed code snippets are included.
