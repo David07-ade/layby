@@ -360,7 +360,7 @@ Further controls:
 - **Plans can't start overdue.** Checkout reverts if `start` is more than 300 seconds from now or if instalment 1 would already be due.
 - **Every signature is checked at checkout**, before anything is stored.
 - **`nonReentrant`** on every state-changing Layby entry point. Settlement writes the final status before any external call, and outgoing NFTs use `transferFrom`, so a recipient without a receiver hook can't block settlement.
-- **Allowlisted NFTs.** Only contracts the owner trusts can be listed. Stray `safeTransferFrom`s from anything else are refused.
+- **Allowlisted NFTs.** Only contracts the owner trusts can be listed. Items only enter escrow through `list`; any stray `safeTransferFrom` to Layby is refused.
 - **Solvency.** Each plan's escrow share is exactly what it paid in. Payoff pays out `price`, and foreclose or cancel pays out `paid`. The tests assert that the contract's balance returns to zero.
 - **Cancel and revoke.** The buyer can cancel a plan, call `cancelAuthorization` for any future nonce, or revoke the collector's session for any one plan. Each takes effect immediately.
 - **Audit trail.** Every step emits an event: `Listed`, `Delisted`, `PlanStarted`, `Paid(id, k, amount, by)`, `PaidOff`, `Foreclosed(id, refund, restock)`, `Cancelled`, `NftAllowed`, `SessionAdded`, `SessionRevoked`. The plan page shows the full history with explorer links, and the collector writes one JSON line per action.
