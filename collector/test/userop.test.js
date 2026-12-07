@@ -41,7 +41,7 @@ test("gas limits and fees are packed v0.7 style", async () => {
   assert.equal(BigInt(op.gasFees), (14n << 128n) | 14n, "maxFee = priority = 2 × gasPrice");
   assert.equal(packUint128(1n, 2n), ethers.zeroPadValue(ethers.toBeHex((1n << 128n) | 2n), 32));
   assert.deepEqual(GAS, { verification: 300_000n, call: 200_000n, preVerification: 60_000n });
-  const custom = await buildPayNextOp(ACCOUNT, 1n, fakeEntryPoint(), LAYBY, { verificationGas: 450_000n, maxFeeCap: 1n });
+  const custom = await buildPayNextOp(ACCOUNT, 1n, fakeEntryPoint({ gasPrice: 1n }), LAYBY, { verificationGas: 450_000n, maxFeeCap: 1n });
   assert.equal(BigInt(custom.accountGasLimits) >> 128n, 450_000n);
 });
 
@@ -51,8 +51,18 @@ test("fees are capped at the account's sessionMaxFeePerGas and limits at its ses
   // unreadable cap (no contract at the fake provider) → the 10 gwei default
   const dflt = await buildPayNextOp(ACCOUNT, 1n, fakeEntryPoint({ gasPrice: 9_000_000_000n }), LAYBY);
   assert.equal(BigInt(dflt.gasFees) & ((1n << 128n) - 1n), 10_000_000_000n);
-  await assert.rejects(buildPayNextOp(ACCOUNT, 1n, fakeEntryPoint(), LAYBY, { verificationGas: 3_000_000n, maxFeeCap: 1n }));
-  await assert.rejects(buildPayNextOp(ACCOUNT, 1n, fakeEntryPoint(), LAYBY, { preVerificationGas: 100_001n, maxFeeCap: 1n }));
+  await assert.rejects(buildPayNextOp(ACCOUNT, 1n, fakeEntryPoint(), LAYBY, { verificationGas: 3_000_000n, maxFeeCap: 10n ** 10n }));
+  await assert.rejects(buildPayNextOp(ACCOUNT, 1n, fakeEntryPoint(), LAYBY, { preVerificationGas: 100_001n, maxFeeCap: 10n ** 10n }));
+});
+
+test("refuses (fee_cap_too_low) when the session fee cap is below the network gas price", async () => {
+  await assert.rejects(
+    buildPayNextOp(ACCOUNT, 1n, fakeEntryPoint({ gasPrice: 2_000_000_000n }), LAYBY, { maxFeeCap: 1_999_999_999n }),
+    { code: "FEE_CAP_TOO_LOW" },
+  );
+  // equal is fine: maxFee = cap = gasPrice
+  const op = await buildPayNextOp(ACCOUNT, 1n, fakeEntryPoint({ gasPrice: 2_000_000_000n }), LAYBY, { maxFeeCap: 2_000_000_000n });
+  assert.equal(BigInt(op.gasFees) & ((1n << 128n) - 1n), 2_000_000_000n);
 });
 
 test("signature is key(20)+sig(65)", () => {

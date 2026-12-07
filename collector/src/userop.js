@@ -46,6 +46,10 @@ async function buildPayNextOp(account, planId, entryPoint, layby, opts = {}) {
   const nonce = opts.nonce ?? (await entryPoint.getNonce(sender, 0n));
   const gasPrice = opts.gasPrice ?? BigInt(await provider.send("eth_gasPrice", []));
   const cap = opts.maxFeeCap ?? (await sessionMaxFee(sender, provider));
+  // Below the network price the account would refund the collector less than its handleOps costs.
+  if (BigInt(cap) < BigInt(gasPrice)) {
+    throw Object.assign(new Error("the account's session fee cap is below the network gas price"), { code: "FEE_CAP_TOO_LOW" });
+  }
   const fee = sessionFee(gasPrice, cap);
   const inner = laybyIface.encodeFunctionData("payNext", [planId]);
   return {

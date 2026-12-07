@@ -22,7 +22,7 @@ function fakeLayby(events, latest) {
   };
 }
 
-test("loadPlans reads PlanStarted in 90-block chunks and resumes from the saved cursor", async () => {
+test("loadPlans reads PlanStarted in 90-block chunks and resumes from the cursor minus a 5-block reorg margin", async () => {
   const statePath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "layby-")), "state.json");
   const events = [
     { blockNumber: 15, id: 1n, buyer: "0xa", mode: 0n, start: 100n },
@@ -37,8 +37,24 @@ test("loadPlans reads PlanStarted in 90-block chunks and resumes from the saved 
   events.push({ blockNumber: 230, id: 3n, buyer: "0xc", mode: 0n, start: 300n });
   layby = fakeLayby(events, 240);
   plans = await loadPlans(null, layby, 10, { statePath });
-  assert.deepEqual(layby.ranges, [[201, 240]]);
+  assert.deepEqual(layby.ranges, [[196, 240]]);
   assert.equal(plans.size, 3);
+});
+
+test("a log re-read inside the reorg margin is picked up, and pending/done entries survive scans", async () => {
+  const { saveState, loadState } = require("../src/scan.js");
+  const statePath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "layby-")), "state.json");
+  const addr = "0x2222222222222222222222222222222222222222";
+  saveState(statePath, { layby: addr, cursor: 100, plans: {}, done: ["9"], pending: { 4: { nonce: 1 } } });
+  // reorg: a PlanStarted that was not there before now sits at block 98 (≤ cursor)
+  const layby = fakeLayby([{ blockNumber: 98, id: 5n, buyer: "0xe", mode: 0n, start: 1n }], 100);
+  const plans = await loadPlans(null, layby, 0, { statePath });
+  assert.deepEqual(layby.ranges, [[96, 100]]);
+  assert.ok(plans.has("5"));
+  const s = loadState(statePath, addr);
+  assert.deepEqual(s.done, ["9"]);
+  assert.deepEqual(s.pending, { 4: { nonce: 1 } });
+  assert.equal(s.cursor, 100);
 });
 
 test("loadPlans starts over when the state is for another Layby", async () => {

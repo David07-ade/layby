@@ -288,7 +288,7 @@ async function main() {
 // Buyer = LaybyAccount owned by the buyer EOA; the collector pays instalments via session-key UserOps.
 async function runAccountMode(c) {
   const { d, id, tokenId, amounts, factoryAddr, merchant, collector, buyer, layby, pass, token, step, send, now, chainNow, addr } = c;
-  const { makeContext, processPlan } = require("../collector/src/index.js");
+  const { makeContext, tick } = require("../collector/src/index.js");
   const os = require("os");
 
   if ((await ethers.provider.getCode(d.entryPoint)) === "0x") throw new Error("No EntryPoint v0.7 on this chain");
@@ -342,9 +342,9 @@ async function runAccountMode(c) {
   const deadline = BigInt(session.validUntil) + ACCOUNT_TIMEOUT_S;
   while (Number(await layby.status(id)) === 2) {
     if ((await chainNow()) > deadline) throw new Error("Account plan did not settle in time");
-    const r = await processPlan(ctx, id, plan, { block: Number(await now()), wall: Number(wallClock()) });
-    if (r.type === "userop" && r.tx) step(`Collector session-key UserOp pays instalment (handleOps)`, r.tx);
-    if (r.type === "foreclose" && r.tx) step(`Collector foreclosed plan ${id}`, r.tx);
+    const [r] = await tick(ctx, { plans: new Map([[String(id), plan]]) }); // sends without waiting; receipts next tick
+    if (r?.type === "userop" && r.tx) step(`Collector session-key UserOp pays instalment (handleOps)`, r.tx);
+    if (r?.type === "foreclose" && r.tx) step(`Collector foreclosed plan ${id}`, r.tx);
     await sleep(POLL_MS);
   }
 

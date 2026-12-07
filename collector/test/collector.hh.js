@@ -9,7 +9,7 @@ const hre = require("hardhat");
 const { ethers } = hre;
 const { time } = require("@nomicfoundation/hardhat-network-helpers");
 const { signAuths } = require("../../test/helpers/sign");
-const { makeContext, tick, processPlan } = require("../src/index.js");
+const { makeContext, tick } = require("../src/index.js");
 
 const ENTRYPOINT = "0x0000000071727De22E5E9d8BAf0edAc6f37da032";
 const Status = { Active: 2, PaidOff: 3, Foreclosed: 4 };
@@ -73,7 +73,10 @@ describe("collector: Auth mode on Hardhat", function () {
     }
     expect(await layby.status(1)).to.equal(Status.PaidOff);
     await tick(ctx);
-    expect(lines.map((l) => l.action)).to.deep.equal(["collect", "collect", "collect", "settled"]);
+    // each send is logged as sent, then confirmed as mined at the start of the next tick
+    expect(lines.map((l) => `${l.action}:${l.status ?? ""}`)).to.deep.equal([
+      "collect:sent", "collect:mined", "collect:sent", "collect:mined", "collect:sent", "collect:mined", "settled:",
+    ]);
     expect(await tick(ctx)).to.deep.equal([]); // settled plans are skipped
   });
 
