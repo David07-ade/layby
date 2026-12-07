@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Layby: pay in parts for digital items</title>
+  <meta name="description" content="Buy event passes and licences in instalments with tUSD8 on Aevum testnet. Each payment is signed once, for one exact amount, in its own window.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230F3B34'/%3E%3Cpath d='M6 19h20' stroke='%239CCFC0' stroke-width='3' stroke-linecap='round'/%3E%3Ccircle cx='9' cy='19' r='3.2' fill='%239CCFC0'/%3E%3Ccircle cx='16' cy='19' r='3.2' fill='%239CCFC0'/%3E%3Ccircle cx='23' cy='19' r='3.2' fill='%23F1F3EE'/%3E%3C/svg%3E">
+  <link rel="preload" href="fonts/familjen-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/atkinson-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <a class="skip" href="#view">Skip to content</a>
+  <div id="demo-band" class="demo-band" hidden></div>
+  <header class="top">
+    <div class="wrap top-row">
+      <a class="mark" href="#/" aria-label="Layby, home">
+        <svg viewBox="0 0 64 24" aria-hidden="true"><path d="M4 14h56" stroke="currentColor" stroke-opacity=".25" stroke-width="4" stroke-linecap="round"/><path d="M4 14h30" stroke="var(--glass)" stroke-width="4" stroke-linecap="round"/><circle cx="7" cy="14" r="5" fill="currentColor"/><circle cx="25" cy="14" r="5" fill="currentColor"/><circle cx="43" cy="14" r="4" fill="var(--paper)" stroke="currentColor" stroke-width="2"/><circle cx="59" cy="14" r="4" fill="var(--paper)" stroke="currentColor" stroke-width="2"/></svg>
+        <span>Layby</span>
+      </a>
+      <nav class="nav" aria-label="Main">
+        <a href="#/" data-nav="shop">Shop</a>
+        <a href="#/plans" data-nav="plans">My plans</a>
+        <a href="#/sell" data-nav="sell">Sell</a>
+        <a href="#/account" data-nav="account">Account</a>
+      </nav>
+      <div id="wallet" class="wallet"></div>
+    </div>
+  </header>
+  <div id="flash" class="flash" role="alert" hidden></div>
+  <main id="view" class="wrap view" tabindex="-1"></main>
+  <footer class="foot">
+    <div class="wrap foot-row">
+      <p id="footer-net"></p>
+      <p>Layby holds each item until its last payment. Testnet only, no real money.</p>
+    </div>
+  </footer>
+
+  <script src="vendor/ethers.umd.min.js"></script>
+  <script src="config.js"></script>
+  <script src="lib/abi.js"></script>
+  <script src="lib/format.js"></script>
+  <script src="lib/errors.js"></script>
+  <script src="lib/schedule.js"></script>
+  <script src="lib/sign.js"></script>
+  <script src="lib/chain.js"></script>
+  <script src="lib/ui.js"></script>
+  <script src="lib/api.js"></script>
+  <script src="lib/demo.js"></script>
+  <script src="pages/shop.js"></script>
+  <script src="pages/buy.js"></script>
+  <script src="pages/plans.js"></script>
+  <script src="pages/plan.js"></script>
+  <script src="pages/sell.js"></script>
+  <script src="pages/account.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
