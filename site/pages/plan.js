@@ -174,7 +174,7 @@
       };
     };
     run("#a-pay", ctx.api.payNow);
-    if (key) run("#a-revoke", (L) => ctx.api.revokeSession(L, p.buyer, key.key));
+    if (key) run("#a-revoke", (L) => ctx.api.revokeSession(L, p.buyer, key.key, id));
     run("#a-collect", ctx.api.collect);
     run("#a-foreclose", ctx.api.foreclose);
     run("#a-cancel", ctx.api.cancel);

@@ -42,8 +42,8 @@
   items.forEach((it) => { it.plan.status = it.status; }); // Plan.status is the single source, as in Layby.sol
   const evlog = [];
   const sessions = [
-    { key: COLLECTOR, session: { target: "0x1a7b000000000000000000000000000000000001", selector: "0x5ad3c6b0", planId: 3, validAfter: t0 - DAY, validUntil: t0 + 2 * WEEK, usesLeft: 3 }, active: true },
-    { key: "0x7Fa1b2C3D4e5F60718293a4B5c6D7e8F90123456", session: { target: "0x1a7b000000000000000000000000000000000001", selector: "0x5ad3c6b0", planId: 4, validAfter: t0 - 9 * DAY, validUntil: t0 - DAY, usesLeft: 0 }, active: false },
+    { key: COLLECTOR, planId: 3, session: { target: "0x1a7b000000000000000000000000000000000001", selector: "0x5ad3c6b0", planId: 3, validAfter: t0 - DAY, validUntil: t0 + 2 * WEEK, usesLeft: 3 }, active: true },
+    { key: COLLECTOR, planId: 4, session: { target: "0x1a7b000000000000000000000000000000000001", selector: "0x5ad3c6b0", planId: 4, validAfter: t0 - 9 * DAY, validUntil: t0 - DAY, usesLeft: 0 }, active: false },
   ];
   let acctBalance = 67_500_000n;
   let acctGas = 12_000_000_000_000_000n; // 0.012 tQDAY: below the 0.02 the site asks for, to show the warning
@@ -94,6 +94,7 @@
   window.LaybyDemo = {
     mode: "demo", me: ME,
     async now() { return nowS(); },
+    nowSync() { return nowS(); },
     async listings() { return items.filter((x) => x.status === 1).map(clone); },
     async item(id) { const it = find(id); return it ? clone(it) : null; },
     async events(id) { return evlog.filter((e) => e.id === Number(id)).sort((a, b) => a.time - b.time).map((e) => Object.assign({ block: 0 }, e)); },
@@ -113,7 +114,7 @@
     },
     async balance() { return { token: 184_250_000n, gas: 2_400_000_000_000_000_000n }; },
     async accountAddress() { return ACCOUNT; },
-    async account() { return { address: ACCOUNT, deployed: true, balance: acctBalance, gas: acctGas, sessions: sessions.map((s) => Object.assign({}, s, { session: Object.assign({}, s.session) })) }; },
+    async account() { return { address: ACCOUNT, deployed: true, balance: acctBalance, gas: acctGas, committed: items.filter((x) => x.status === 2 && x.plan.buyer === ACCOUNT).reduce((t, x) => t + BigInt(x.listing.price) - BigInt(x.plan.paid), 0n), sessions: sessions.map((s) => Object.assign({}, s, { session: Object.assign({}, s.session) })) }; },
     async feeBps() { return 100; },
 
     async checkoutWallet(Lg, id, onProgress) {
@@ -140,7 +141,7 @@
       it.status = 2;
       it.plan = P({ mode: 1, buyer: ACCOUNT, start, paidCount: 0, paid: S.amountOf(it.listing, 0) });
       seed(it);
-      sessions.unshift({ key: COLLECTOR, session: { target: "0x1a7b000000000000000000000000000000000001", selector: "0x5ad3c6b0", planId: it.id, validAfter: start + it.listing.interval, validUntil: S.windowOf(it.listing, it.listing.count, start)[1], usesLeft: it.listing.count }, active: true });
+      sessions.unshift({ key: COLLECTOR, planId: it.id, session: { target: "0x1a7b000000000000000000000000000000000001", selector: "0x5ad3c6b0", planId: it.id, validAfter: start + it.listing.interval, validUntil: S.windowOf(it.listing, it.listing.count, start)[1], usesLeft: it.listing.count }, active: true });
     },
     async payNow(Lg, x) {
       const it = find(x.id);
@@ -179,9 +180,9 @@
       await Lg.tx(`Sending ${ethers.formatEther(wei)} tQDAY to your smart account for network fees.`, async () => fakeTx());
       acctGas += wei;
     },
-    async revokeSession(Lg, address, key) {
-      await Lg.tx("Revoking the key.", async () => fakeTx());
-      sessions.forEach((s) => { if (s.key === key) { s.active = false; s.session.usesLeft = 0; } });
+    async revokeSession(Lg, address, key, planId) {
+      await Lg.tx(`Revoking the collector's key for plan ${planId}.`, async () => fakeTx());
+      sessions.forEach((s) => { if (s.key === key && s.planId === Number(planId)) { s.active = false; s.session.usesLeft = 0; } });
     },
   };
 

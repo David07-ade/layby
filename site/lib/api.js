@@ -5,7 +5,11 @@
   const ABI = () => window.LaybyABI;
   const S = () => window.LaybySchedule;
   const ZERO = "0x0000000000000000000000000000000000000000";
-  const CHUNK = 9000;
+  const T = () => window.LaybyChainTime;
+  const TX = () => window.LaybyTxPlan;
+  const SCAN_PARALLEL = 6;
+  const PLAN_EVENTS = new Set(["PlanStarted", "Paid", "PaidOff", "Foreclosed", "Cancelled"]);
+  const FINAL_EVENTS = new Set(["PaidOff", "Foreclosed", "Cancelled"]);
 
   const rd = (addr, abi) => new ethers.Contract(addr, abi, C().read());
   const wr = async (addr, abi) => new ethers.Contract(addr, abi, await C().signer());
@@ -15,45 +19,84 @@
 
   const metaCache = new Map();
   const blockTime = new Map();
-  const logCache = new Map(); // address → { to, logs }
 
-  // Wall-clock seconds. Aevum blocks can be a minute or more apart, so the latest block's time is often stale.
-  async function now() {
-    return Math.floor(Date.now() / 1000);
+  // Chain time: the visitor's clock minus its measured skew to the latest block (chaintime.js).
+  // The local clock alone is never used to pick or compare times.
+  let clock = null;
+  const theClock = () => clock || (clock = T().createClock(() => C().read().getBlock("latest")));
+  const now = () => theClock().now();
+  const nowSync = () => theClock().nowSync();
+
+  // ---------- one plan's event history ----------
+  // Never scanned from deployBlock: the scan starts at the block of the plan's start time (found by
+  // a ~1 block/s guess and a binary search), filters on the indexed plan id, runs 1000-block chunks
+  // a few at a time, and is cached in memory and localStorage. A settled plan is never rescanned.
+  const evCache = new Map(); // id → { to, events, done, pending }
+  const lsKey = (id) => `layby.events.${cfg().chainId}.${String(cfg().layby).toLowerCase()}.${id}`;
+  const BIG = ["amount", "refund", "restock"];
+
+  function loadCached(id) {
+    try {
+      const j = JSON.parse(localStorage.getItem(lsKey(id)) || "null");
+      if (!j || typeof j.to !== "number" || !Array.isArray(j.events)) return null;
+      const events = j.events.map((e) => { const o = Object.assign({}, e); BIG.forEach((f) => { if (o[f] != null) o[f] = BigInt(o[f]); }); return o; });
+      return { to: j.to, events, done: !!j.done };
+    } catch (_) { return null; }
   }
 
-  // All logs for an address, scanned in chunks from deployBlock and cached for the session.
-  // Concurrent callers share one in-flight scan, so chunks are never appended twice.
-  function logsOf(address) {
-    let entry = logCache.get(address);
-    if (!entry) { entry = { to: null, logs: [], pending: null }; logCache.set(address, entry); }
-    if (!entry.pending) {
-      entry.pending = (async () => {
+  function saveCached(id, e) {
+    try {
+      localStorage.setItem(lsKey(id), JSON.stringify({ to: e.to, done: e.done, events: e.events }, (k, v) => (typeof v === "bigint" ? v.toString() : v)));
+    } catch (_) { /* private mode or full: memory cache still works */ }
+  }
+
+  function planEvents(id) {
+    id = Number(id);
+    let e = evCache.get(id);
+    if (!e) { e = Object.assign(loadCached(id) || { to: null, events: [], done: false }, { pending: null }); evCache.set(id, e); }
+    if (e.done) return Promise.resolve(e.events);
+    if (!e.pending) {
+      e.pending = (async () => {
         const p = C().read();
-        const latest = await p.getBlockNumber();
-        if (entry.to === null) entry.to = (Number(cfg().deployBlock) || Math.max(0, latest - 200000)) - 1;
-        for (let a = entry.to + 1; a <= latest; a += CHUNK) {
-          const b = Math.min(latest, a + CHUNK - 1);
-          const got = await p.getLogs({ address, fromBlock: a, toBlock: b });
-          entry.logs.push(...got);
-          entry.to = b;
+        const latest = await p.getBlock("latest");
+        if (e.to === null) {
+          const start = Number((await layby().plan(id)).start);
+          if (!start) return e.events; // not started: no history yet
+          const floor = Number(cfg().deployBlock) || 0;
+          e.to = (await T().blockAtOrBefore(T().planScanTime(start), latest, (n) => p.getBlock(n), floor)) - 1;
         }
-        return entry.logs;
-      })().finally(() => { entry.pending = null; });
+        const topic = ethers.zeroPadValue(ethers.toBeHex(id), 32);
+        const ranges = T().chunkRanges(e.to + 1, Number(latest.number));
+        const batches = await T().pool(ranges, SCAN_PARALLEL, ([a, b]) =>
+          p.getLogs({ address: cfg().layby, topics: [null, topic], fromBlock: a, toBlock: b }));
+        const I = iface();
+        const fresh = [];
+        for (const logs of batches) {
+          for (const log of logs) {
+            let ev;
+            try { ev = I.parseLog(log); } catch (_) { continue; }
+            if (!ev || !PLAN_EVENTS.has(ev.name) || Number(ev.args.id) !== id) continue;
+            const a = ev.args;
+            fresh.push({
+              name: ev.name, tx: log.transactionHash, block: log.blockNumber, time: 0,
+              k: a.k != null ? Number(a.k) : null,
+              amount: a.amount != null ? a.amount : null,
+              by: a.by || a.buyer || null,
+              mode: a.mode != null ? Number(a.mode) : null,
+              refund: a.refund != null ? a.refund : null,
+              restock: a.restock != null ? a.restock : null,
+            });
+          }
+        }
+        await Promise.all(fresh.map(async (f) => { f.time = await timeOf(f.block); }));
+        e.events.push(...fresh);
+        e.to = Number(latest.number);
+        e.done = e.events.some((x) => FINAL_EVENTS.has(x.name));
+        saveCached(id, e);
+        return e.events;
+      })().finally(() => { e.pending = null; });
     }
-    return entry.pending;
-  }
-
-  async function laybyEvents() {
-    const I = iface();
-    const out = [];
-    for (const log of await logsOf(cfg().layby)) {
-      let ev;
-      try { ev = I.parseLog(log); } catch (_) { continue; }
-      if (!ev) continue;
-      out.push({ name: ev.name, args: ev.args, id: Number(ev.args.id), tx: log.transactionHash, block: log.blockNumber });
-    }
-    return out;
+    return e.pending;
   }
 
   async function timeOf(block) {
@@ -126,29 +169,21 @@
 
   // Event history for one plan, oldest first, with block times.
   async function events(id) {
-    const evs = (await laybyEvents()).filter((e) => e.id === Number(id));
-    return Promise.all(evs.map(async (e) => ({
-      name: e.name, tx: e.tx, block: e.block, time: await timeOf(e.block),
-      k: e.args.k != null ? Number(e.args.k) : null,
-      amount: e.args.amount != null ? e.args.amount : null,
-      by: e.args.by || e.args.buyer || null,
-      mode: e.args.mode != null ? Number(e.args.mode) : null,
-      refund: e.args.refund != null ? e.args.refund : null,
-      restock: e.args.restock != null ? e.args.restock : null,
-    })));
+    return (await planEvents(id)).map((e) => Object.assign({}, e));
   }
 
   async function paidTx(id) {
     const map = {};
-    for (const e of await laybyEvents()) if (e.id === Number(id) && e.name === "Paid") map[Number(e.args.k)] = e.tx;
+    for (const e of await planEvents(id)) if (e.name === "Paid") map[e.k] = e.tx;
     return map;
   }
 
+  // Plans bought by any of `addrs`: contract views only (listingCount + listing/plan/status).
   async function myPlans(addrs) {
     const set = new Set(addrs.filter(Boolean).map((a) => a.toLowerCase()));
-    const ids = [...new Set((await laybyEvents())
-      .filter((e) => e.name === "PlanStarted" && set.has(String(e.args.buyer).toLowerCase())).map((e) => e.id))];
-    return (await Promise.all(ids.map(item))).filter(Boolean).sort((a, b) => b.plan.start - a.plan.start);
+    return (await allItems())
+      .filter((x) => x.plan.start && set.has(String(x.plan.buyer).toLowerCase()))
+      .sort((a, b) => b.plan.start - a.plan.start);
   }
 
   async function feeBps() {
@@ -158,7 +193,6 @@
   async function merchant(addr) {
     const me = addr.toLowerCase();
     const mine = (await allItems()).filter((x) => x.listing.merchant.toLowerCase() === me);
-    const evs = await laybyEvents();
     const fee = BigInt(await feeBps());
     let earned = 0n, escrow = 0n;
     for (const x of mine) {
@@ -166,8 +200,10 @@
       if (x.status === 3) earned += price - (price * fee) / 10000n;
       if (x.status === 2) escrow += BigInt(x.plan.paid);
       if (x.status === 4 || x.status === 5) {
-        const e = evs.find((v) => v.id === x.id && (v.name === "Foreclosed" || v.name === "Cancelled"));
-        if (e) earned += BigInt(e.args.restock);
+        // same as Layby._unwind: restock = min(price × restockBps / 10000, paid)
+        const full = (price * BigInt(x.listing.restockBps)) / 10000n;
+        const paid = BigInt(x.plan.paid);
+        earned += full < paid ? full : paid;
       }
     }
     return { items: mine, earned, escrow, feeBps: Number(fee) };
@@ -188,22 +224,26 @@
     if (!address) return null;
     const code = await C().read().getCode(address);
     const deployed = code && code !== "0x";
-    const out = { address, deployed, balance: 0n, gas: 0n, sessions: [] };
+    const out = { address, deployed, balance: 0n, gas: 0n, committed: 0n, sessions: [] };
     if (!deployed) return out;
     [out.balance, out.gas] = await Promise.all([token().balanceOf(address), C().read().getBalance(address)]);
-    const I = new ethers.Interface(ABI().account);
-    const keys = new Set();
-    for (const log of await logsOf(address)) {
-      try { const ev = I.parseLog(log); if (ev && ev.name === "SessionAdded") keys.add(ev.args.key); } catch (_) { /* other event */ }
-    }
+    // Sessions are per (key, plan). The site only ever adds the collector's key, so read
+    // sessions(collector, id) for each plan this account has started: views only, no log scan.
+    const mine = (await allItems()).filter((x) => x.plan.start && x.plan.mode === 1 && x.plan.buyer.toLowerCase() === address.toLowerCase());
+    // tUSD8 the account still owes its running plans (it must stay there for the collector).
+    out.committed = mine.filter((x) => x.status === 2).reduce((sum, x) => sum + BigInt(x.listing.price) - BigInt(x.plan.paid), 0n);
+    const key = cfg().collector;
+    if (!key) return out;
     const acct = rd(address, ABI().account);
     const t = await now();
-    for (const key of keys) {
-      const s = await acct.sessions(key);
+    const found = await Promise.all(mine.map(async (x) => {
+      const s = await acct.sessions(key, x.id);
+      if (s.target === ZERO) return null; // never added for this plan
       const session = { target: s.target, selector: s.selector, planId: Number(s.planId), validAfter: Number(s.validAfter), validUntil: Number(s.validUntil), usesLeft: Number(s.usesLeft) };
       // validUntil 0 means the key has no end date.
-      out.sessions.push({ key, session, active: session.usesLeft > 0 && (session.validUntil === 0 || session.validUntil > t) });
-    }
+      return { key, planId: x.id, session, active: session.usesLeft > 0 && (session.validUntil === 0 || session.validUntil > t) };
+    }));
+    out.sessions = found.filter(Boolean).sort((a, b) => b.planId - a.planId);
     return out;
   }
 
@@ -215,7 +255,9 @@
     const lb = await wr(cfg().layby, ABI().layby);
     const budget = S().maxSigning((await layby().listing(id)).interval);
     for (let attempt = 1; ; attempt++) {
-      const start = Math.floor(Date.now() / 1000); // the schedule starts as the first prompt opens
+      const start = await now(); // chain time: the schedule starts as the first prompt opens
+      const t0 = Date.now(); // elapsed time is measured locally (a clock offset cancels out)
+      const elapsed = () => (Date.now() - t0) / 1000;
       const payloads = await window.LaybySign.authTypedData(ethers, { token: tk, buyer: signer, layby: lb, id, start, chainId: cfg().chainId });
       const sigs = [];
       let late = false;
@@ -227,10 +269,10 @@
         const raw = await L.sign(text, () => signer.signTypedData(p.domain, p.types, p.message));
         const sig = ethers.Signature.from(raw);
         sigs.push({ v: sig.v, r: sig.r, s: sig.s });
-        if (Math.floor(Date.now() / 1000) - start > budget) { late = true; break; }
+        if (elapsed() > budget) { late = true; break; }
       }
       // Re-check right before submitting.
-      if (Math.floor(Date.now() / 1000) - start > budget) late = true;
+      if (elapsed() > budget) late = true;
       if (!late) {
         await L.tx("Starting your plan and taking the down payment.", () => lb.checkoutWithAuths(id, start, sigs));
         return;
@@ -247,24 +289,16 @@
     const it = await item(id);
     const l = it.listing;
     const start = await now();
-    const lastBefore = S().windowOf(l, l.count, start)[1];
-    const LI = new ethers.Interface(ABI().layby);
-    const TI = new ethers.Interface(ABI().token);
-    const AI = new ethers.Interface(ABI().account);
-    const targets = [cfg().token, cfg().layby];
-    const datas = [TI.encodeFunctionData("approve", [cfg().layby, l.price]), LI.encodeFunctionData("checkout", [id, start])];
-    if (cfg().collector) {
-      targets.push(addr);
-      datas.push(AI.encodeFunctionData("addSession", [cfg().collector, {
-        target: cfg().layby, selector: LI.getFunction("payNext").selector, planId: id,
-        validAfter: start + l.interval, validUntil: lastBefore, usesLeft: l.count,
-      }]));
-    } else {
-      L.note("No collector key is configured, so you'll pay each instalment yourself from this page.");
-    }
+    // Approve on top of what is already approved: other plans on this account still need theirs.
+    const allowance = await token().allowance(addr, cfg().layby);
+    const b = TX().checkoutAccountBatch(ethers, ABI(), {
+      token: cfg().token, layby: cfg().layby, account: addr, id, start, listing: l, allowance,
+      collector: cfg().collector, lastBefore: S().windowOf(l, l.count, start)[1],
+    });
+    if (!b.session) L.note("No collector key is configured, so you'll pay each instalment yourself from this page.");
     const acct = new ethers.Contract(addr, ABI().account, signer);
     await L.tx("Approving the plan total, starting the plan and giving the collector a key that can only pay this plan, in one transaction.",
-      () => acct.executeBatch(targets, datas));
+      () => acct.executeBatch(b.targets, b.datas));
   }
 
   // Runs layby.<fn>(id) either from the wallet or through the buyer's smart account.
@@ -283,17 +317,18 @@
     const due = await layby().nextDue(it.id);
     const amount = due.amount;
     const who = await viaBuyer(it);
-    const LI = new ethers.Interface(ABI().layby);
-    const TI = new ethers.Interface(ABI().token);
     const text = `Paying instalment ${Number(due.k)}: ${window.LaybyUI.tok(amount)}.`;
     if (who.account) {
-      return L.tx(text, () => who.account.executeBatch([cfg().token, cfg().layby],
-        [TI.encodeFunctionData("approve", [cfg().layby, amount]), LI.encodeFunctionData("payNext", [it.id])]));
+      // Never shrink the account's allowance: the collector's later payments pull from it.
+      const allowance = await token().allowance(who.addr, cfg().layby);
+      const b = TX().payNowBatch(ethers, ABI(), { token: cfg().token, layby: cfg().layby, id: it.id, amount, allowance });
+      return L.tx(text, () => who.account.executeBatch(b.targets, b.datas));
     }
     const me = await who.signer.getAddress();
     const tk = new ethers.Contract(cfg().token, ABI().token, who.signer);
-    if ((await tk.allowance(me, cfg().layby)) < amount) {
-      await L.tx(`Allowing exactly ${window.LaybyUI.tok(amount)} for this one payment.`, () => tk.approve(cfg().layby, amount));
+    const target = T().approveTarget(await tk.allowance(me, cfg().layby), amount);
+    if (target !== null) {
+      await L.tx(`Allowing ${window.LaybyUI.tok(amount)} more for this payment.`, () => tk.approve(cfg().layby, target));
     }
     const lb = new ethers.Contract(cfg().layby, ABI().layby, who.signer);
     return L.tx(text, () => lb.payNext(it.id));
@@ -373,13 +408,13 @@
       () => signer.sendTransaction({ to: address, value: wei }));
   }
 
-  async function revokeSession(L, address, key) {
+  async function revokeSession(L, address, key, planId) {
     const acct = await wr(address, ABI().account);
-    return L.tx("Revoking the key.", () => acct.revokeSession(key));
+    return L.tx(`Revoking the collector's key for plan ${planId}.`, () => acct.revokeSession(key, planId));
   }
 
   window.LaybyLive = {
-    mode: "live", now, listings, item, events, paidTx, myPlans, merchant, balance, account, accountAddress, feeBps,
+    mode: "live", now, nowSync, listings, item, events, paidTx, myPlans, merchant, balance, account, accountAddress, feeBps,
     checkoutWallet, checkoutAccount, payNow, cancel, stopFuture, foreclose, collect, delist, mintAndList,
     createAccount, fundAccount, fundGas, revokeSession,
   };

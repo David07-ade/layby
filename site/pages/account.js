@@ -6,7 +6,7 @@
 
   window.LaybyPages.account = async (ctx) => {
     const intro = h`<section class="page-head"><h1>Smart account</h1>
-      <p class="sub">An optional way to pay. Your smart account holds tUSD8 for your plans. For each plan, it gives the collector a key that can only pay that plan's next instalment, only inside the plan's dates, and only as many times as there are payments. You can revoke a key at any time.</p></section>`;
+      <p class="sub">An optional way to pay. Your smart account holds tUSD8 for your plans. For each plan, it gives the collector's key a separate permission that can only pay that plan's instalments, one per use, only inside the plan's dates, and only as many times as there are payments. You can revoke each plan's permission at any time.</p></section>`;
     if (!ctx.demo && !window.LAYBY.accountFactory) {
       ctx.view.innerHTML = h`${intro}<div class="empty"><p>Smart accounts aren't set up on this deployment yet. You can still pay any plan with your wallet.</p></div>`.s;
       return;
@@ -23,12 +23,12 @@
     const past = a.sessions.filter((s) => !s.active);
     const sessionRow = (s) => h`<li class="key-row">
       <div>
-        <p class="plan-name">Plan ${s.session.planId}: next instalment only</p>
+        <p class="plan-name">Plan ${s.session.planId}: pays this plan's instalments only</p>
         <p class="sub">Key ${addrLink(s.key)}. ${s.active
           ? `${s.session.usesLeft} payment${s.session.usesLeft === 1 ? "" : "s"} left, ${s.session.validUntil === 0 ? "no end date" : `valid until ${F.when(s.session.validUntil)}`}.`
           : s.session.usesLeft === 0 ? "Used up or revoked." : `Expired ${F.when(s.session.validUntil)}.`}</p>
       </div>
-      ${s.active ? h`<button class="btn btn-small btn-danger-quiet" data-revoke="${s.key}">Revoke</button>` : h`<a class="btn btn-small btn-quiet" href="#/plan/${s.session.planId}">See plan</a>`}
+      ${s.active ? h`<button class="btn btn-small btn-danger-quiet" data-revoke="${s.key}" data-plan="${s.session.planId}" aria-label="Revoke the collector's key for plan ${s.session.planId}">Revoke</button>` : h`<a class="btn btn-small btn-quiet" href="#/plan/${s.session.planId}">See plan</a>`}
     </li>`;
 
     ctx.view.innerHTML = h`${intro}
@@ -65,7 +65,7 @@
           </div>`}
         <div class="keys">
           <h2>Collector keys</h2>
-          ${active.length ? h`<ul class="key-list">${active.map(sessionRow)}</ul>` : h`<p class="muted">No active keys. One is added when you start a plan with your smart account.</p>`}
+          ${active.length ? h`<ul class="key-list">${active.map(sessionRow)}</ul>` : h`<p class="muted">No active keys. The collector gets one for each plan you start with your smart account.</p>`}
           ${past.length ? h`<h3>Ended</h3><ul class="key-list">${past.map(sessionRow)}</ul>` : ""}
           <div id="key-log"></div>
         </div>
@@ -86,7 +86,7 @@
       if (ok) setTimeout(() => ctx.refresh(), 1400);
     };
     ctx.view.querySelectorAll("[data-revoke]").forEach((b) => {
-      b.onclick = async () => { if (await act(b, $("#key-log"), (L) => ctx.api.revokeSession(L, a.address, b.dataset.revoke))) setTimeout(() => ctx.refresh(), 1400); };
+      b.onclick = async () => { if (await act(b, $("#key-log"), (L) => ctx.api.revokeSession(L, a.address, b.dataset.revoke, Number(b.dataset.plan)))) setTimeout(() => ctx.refresh(), 1400); };
     });
     void now;
   };

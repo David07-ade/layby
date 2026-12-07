@@ -27,7 +27,8 @@
     if (!(count >= 1 && count <= 12)) throw window.LaybyErrors.plain("Choose between 1 and 12 payments.");
     if (!(downBps >= 0 && downBps <= 10000)) throw window.LaybyErrors.plain("The down payment must be between 0% and 100%.");
     if (!(interval >= 120)) throw window.LaybyErrors.plain("Payments must be at least 2 minutes apart.");
-    if (!(grace > 0 && grace <= interval)) throw window.LaybyErrors.plain("The grace period must be longer than zero and no longer than the gap between payments.");
+    // 60 s gives the collector (10 s tick, ~1 s blocks) several tries at each payment.
+    if (!(grace >= 60 && grace <= interval)) throw window.LaybyErrors.plain("The grace period must be at least 60 seconds and no longer than the gap between payments.");
     if (!(restockBps >= 0 && restockBps <= 2000)) throw window.LaybyErrors.plain("The restock fee can be at most 20%.");
     return { name: name.slice(0, 60), kind: String(d.get("kind") || "Digital item").slice(0, 40), price, downBps, count, interval, grace, restockBps };
   }
@@ -80,7 +81,7 @@
             <label class="f"><span>Down payment %</span><input name="down" type="number" min="0" max="100" step="1" value="${p0.downPct}"></label>
             <label class="f"><span>Instalments</span><input name="count" type="number" min="1" max="12" value="${p0.count}"></label>
             <label class="f"><span>Time between payments</span><select name="interval">${INTERVALS.map(([v, t]) => h`<option value="${v}"${v === p0.interval ? raw(" selected") : ""}>${t}</option>`)}</select></label>
-            <label class="f"><span>Grace period, seconds</span><input name="grace" type="number" min="1" value="${p0.grace}"></label>
+            <label class="f"><span>Grace period, seconds</span><input name="grace" type="number" min="60" value="${p0.grace}"></label>
             <label class="f"><span>Restock fee %</span><input name="restock" type="number" min="0" max="20" step="1" value="10"></label>
           </div>
           <div id="preview" class="preview"></div>
@@ -97,7 +98,7 @@
     const preview = () => {
       try {
         const f = read(form);
-        $("#preview").innerHTML = h`<p class="sub">Buyers see: ${tok(f.price)}, ${F.planSummary(f)}.</p>${rail(S.rows(f, null, Math.floor(Date.now() / 1000)), 0)}`.s;
+        $("#preview").innerHTML = h`<p class="sub">Buyers see: ${tok(f.price)}, ${F.planSummary(f)}.</p>${rail(S.rows(f, null, ctx.api.nowSync()), 0)}`.s;
         window.LaybyUI.fitRails($("#preview"));
       } catch (e) {
         $("#preview").innerHTML = h`<p class="ln-error">${e.message}</p>`.s;

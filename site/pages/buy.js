@@ -119,7 +119,7 @@
       strip.querySelectorAll("li").forEach((li) => { li.className = "done"; });
       $("#done").hidden = false;
       $("#done").innerHTML = h`<div class="success"><h3>Your plan has started</h3>
-        <p>${how} The next payment is collected from ${F.when(rows[1] ? S.windowOf(l, 1, Math.floor(Date.now() / 1000))[0] : now)}.</p>
+        <p>${how} The next payment is collected from ${F.when(rows[1] ? S.windowOf(l, 1, ctx.api.nowSync())[0] : now)}.</p>
         <p><a class="btn" href="#/plan/${id}">Follow your plan</a></p></div>`.s;
       ["#pay-wallet", "#pay-account"].forEach((s) => { const b = $(s); if (b) b.disabled = true; });
     };
@@ -139,7 +139,12 @@
       const ok = await act(e.currentTarget, $("#log"), async (L) => {
         const a = await ctx.api.account(ctx.me);
         if (!a || !a.deployed) throw window.LaybyErrors.plain("Create your smart account on the Account page first.");
-        if (a.balance < BigInt(l.price)) throw window.LaybyErrors.plain(`Your smart account needs ${tok(l.price)}. Fund it on the Account page.`);
+        const free = a.balance - BigInt(a.committed || 0n); // what other running plans still need stays put
+        if (free < BigInt(l.price)) {
+          throw window.LaybyErrors.plain(a.committed
+            ? `Your smart account needs ${tok(l.price)} on top of the ${tok(a.committed)} your other plans still need. Fund it on the Account page.`
+            : `Your smart account needs ${tok(l.price)}. Fund it on the Account page.`);
+        }
         if (BigInt(a.gas || 0n) < window.LaybyUI.MIN_ACCOUNT_GAS) {
           throw window.LaybyErrors.plain("Your account needs a little tQDAY so the collector can pay for each instalment. Add at least 0.02 tQDAY on the Account page. Nothing was paid.");
         }
