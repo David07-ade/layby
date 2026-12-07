@@ -53,6 +53,14 @@
     const remainingAuths = active && p.mode === 0 ? l.count - p.paidCount : 0;
     const { refund, restock } = refundOf(it);
     const settleEv = evs.find((e) => e.name === "Foreclosed" || e.name === "Cancelled");
+    const stopped = active && !!it.stopped;
+    // Smart-account plans: the collector's key for this plan, if it's still live.
+    let key = null;
+    if (active && p.mode === 1 && same(acct, p.buyer)) {
+      const info = await ctx.api.account(ctx.me).catch(() => null);
+      if (ctx.stale()) return;
+      key = info && info.sessions.find((s) => s.active && s.session.planId === id);
+    }
 
     let nextText = "None";
     if (nextRow && active) {
@@ -67,7 +75,7 @@
         <button class="btn" id="a-pay">Pay instalment ${nextRow.k} now</button>
         <p>Pays ${tok(nextRow.amount)} from ${p.mode === 1 ? "your smart account" : "your wallet"} straight away, so it doesn't wait for the collector.</p></div>`);
     }
-    if (active && p.mode === 0 && nextRow && nextRow.state === "grace") {
+    if (active && p.mode === 0 && !stopped && nextRow && nextRow.state === "grace") {
       actions.push(h`<div class="action">
         <button class="btn btn-quiet" id="a-collect">Collect payment ${nextRow.k}</button>
         <p>Anyone can submit the buyer's signed payment while its window is open. You only pay the network fee.</p></div>`);
@@ -86,7 +94,16 @@
           <button class="btn btn-quiet" data-close="c-cancel">Keep paying</button>
         </div></div>`);
     }
-    if (active && isBuyer && p.mode === 0 && remainingAuths > 0) {
+    if (key) {
+      actions.push(h`<div class="action">
+        <button class="btn btn-danger-quiet" data-confirm="c-revoke">Revoke collector key</button>
+        <div class="confirm" id="c-revoke" hidden>
+          <p>The collector can then no longer pay this plan from your smart account. Pay each instalment yourself from this page, or the plan ends when payment ${nextRow ? nextRow.k : ""}'s window closes, with the same refund as cancelling: ${tok(refund)}.</p>
+          <button class="btn btn-danger" id="a-revoke">Revoke the key</button>
+          <button class="btn btn-quiet" data-close="c-revoke">Keep it</button>
+        </div></div>`);
+    }
+    if (active && isBuyer && p.mode === 0 && remainingAuths > 0 && !stopped) {
       actions.push(h`<div class="action">
         <button class="btn btn-danger-quiet" data-confirm="c-stop">Stop future payments</button>
         <div class="confirm" id="c-stop" hidden>
@@ -125,7 +142,8 @@
       </section>
 
       ${outcome}
-      ${it.stopped ? h`<p class="note">Your remaining signed payments are cancelled. The plan will end when the next window closes.</p>` : ""}
+      ${stopped ? h`<div class="outcome ended"><h2>Future payments stopped</h2>
+        <p>The remaining signed payments are cancelled in the tUSD8 contract, so nobody can collect them. Unless payment ${nextRow ? nextRow.k : ""} is paid by hand, the plan ends when its window closes${nextRow ? `, ${F.when(nextRow.validBefore)}` : ""}, and ${tok(refund)} comes back to the buyer.</p></div>` : ""}
       ${actions.length ? h`<section class="block"><h2>What you can do</h2><div class="actions">${actions}</div><div id="log"></div></section>` : ""}
 
       <section class="block">
@@ -156,6 +174,7 @@
       };
     };
     run("#a-pay", ctx.api.payNow);
+    if (key) run("#a-revoke", (L) => ctx.api.revokeSession(L, p.buyer, key.key));
     run("#a-collect", ctx.api.collect);
     run("#a-foreclose", ctx.api.foreclose);
     run("#a-cancel", ctx.api.cancel);

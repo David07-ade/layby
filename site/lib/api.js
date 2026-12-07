@@ -21,25 +21,27 @@
   async function now() {
     return Math.floor(Date.now() / 1000);
   }
-  const MAX_SIGNING = 240; // the contract allows |start - block time| <= 300; keep a margin
 
   // All logs for an address, scanned in chunks from deployBlock and cached for the session.
-  async function logsOf(address) {
-    const p = C().read();
-    const latest = await p.getBlockNumber();
+  // Concurrent callers share one in-flight scan, so chunks are never appended twice.
+  function logsOf(address) {
     let entry = logCache.get(address);
-    if (!entry) {
-      const from = Number(cfg().deployBlock) || Math.max(0, latest - 200000);
-      entry = { to: from - 1, logs: [] };
-      logCache.set(address, entry);
+    if (!entry) { entry = { to: null, logs: [], pending: null }; logCache.set(address, entry); }
+    if (!entry.pending) {
+      entry.pending = (async () => {
+        const p = C().read();
+        const latest = await p.getBlockNumber();
+        if (entry.to === null) entry.to = (Number(cfg().deployBlock) || Math.max(0, latest - 200000)) - 1;
+        for (let a = entry.to + 1; a <= latest; a += CHUNK) {
+          const b = Math.min(latest, a + CHUNK - 1);
+          const got = await p.getLogs({ address, fromBlock: a, toBlock: b });
+          entry.logs.push(...got);
+          entry.to = b;
+        }
+        return entry.logs;
+      })().finally(() => { entry.pending = null; });
     }
-    for (let a = entry.to + 1; a <= latest; a += CHUNK) {
-      const b = Math.min(latest, a + CHUNK - 1);
-      const got = await p.getLogs({ address, fromBlock: a, toBlock: b });
-      entry.logs.push(...got);
-      entry.to = b;
-    }
-    return entry.logs;
+    return entry.pending;
   }
 
   async function laybyEvents() {
@@ -98,7 +100,16 @@
     const [l, st, p] = await Promise.all([c.listing(id), c.status(id), c.plan(id)]);
     if (l.merchant === ZERO) return null;
     const listing = plain(l);
-    return { id: Number(id), listing, status: Number(st), plan: plainPlan(p), meta: await metaOf(listing) };
+    const plan = plainPlan(p);
+    const out = { id: Number(id), listing, status: Number(st), plan, meta: await metaOf(listing), stopped: false };
+    // Durable "stopped" state: the next instalment's authorisation was cancelled in the token itself.
+    if (out.status === 2 && plan.mode === 0 && plan.paidCount < listing.count) {
+      try {
+        const nonce = await c.nonceOf(id, plan.paidCount + 1);
+        out.stopped = await token().authorizationState(plan.buyer, nonce);
+      } catch (_) { /* leave false */ }
+    }
+    return out;
   }
 
   async function allItems() {
@@ -177,9 +188,9 @@
     if (!address) return null;
     const code = await C().read().getCode(address);
     const deployed = code && code !== "0x";
-    const out = { address, deployed, balance: 0n, sessions: [] };
+    const out = { address, deployed, balance: 0n, gas: 0n, sessions: [] };
     if (!deployed) return out;
-    out.balance = await token().balanceOf(address);
+    [out.balance, out.gas] = await Promise.all([token().balanceOf(address), C().read().getBalance(address)]);
     const I = new ethers.Interface(ABI().account);
     const keys = new Set();
     for (const log of await logsOf(address)) {
@@ -190,7 +201,8 @@
     for (const key of keys) {
       const s = await acct.sessions(key);
       const session = { target: s.target, selector: s.selector, planId: Number(s.planId), validAfter: Number(s.validAfter), validUntil: Number(s.validUntil), usesLeft: Number(s.usesLeft) };
-      out.sessions.push({ key, session, active: session.usesLeft > 0 && session.validUntil > t });
+      // validUntil 0 means the key has no end date.
+      out.sessions.push({ key, session, active: session.usesLeft > 0 && (session.validUntil === 0 || session.validUntil > t) });
     }
     return out;
   }
@@ -201,6 +213,7 @@
     const signer = await C().signer();
     const tk = await wr(cfg().token, ABI().token);
     const lb = await wr(cfg().layby, ABI().layby);
+    const budget = S().maxSigning((await layby().listing(id)).interval);
     for (let attempt = 1; ; attempt++) {
       const start = Math.floor(Date.now() / 1000); // the schedule starts as the first prompt opens
       const payloads = await window.LaybySign.authTypedData(ethers, { token: tk, buyer: signer, layby: lb, id, start, chainId: cfg().chainId });
@@ -214,8 +227,10 @@
         const raw = await L.sign(text, () => signer.signTypedData(p.domain, p.types, p.message));
         const sig = ethers.Signature.from(raw);
         sigs.push({ v: sig.v, r: sig.r, s: sig.s });
-        if (Math.floor(Date.now() / 1000) - start > MAX_SIGNING) { late = true; break; }
+        if (Math.floor(Date.now() / 1000) - start > budget) { late = true; break; }
       }
+      // Re-check right before submitting.
+      if (Math.floor(Date.now() / 1000) - start > budget) late = true;
       if (!late) {
         await L.tx("Starting your plan and taking the down payment.", () => lb.checkoutWithAuths(id, start, sigs));
         return;
@@ -297,7 +312,8 @@
     const me = await signer.getAddress();
     const tk = new ethers.Contract(cfg().token, ABI().token, signer);
     const lb = layby();
-    const domain = { name: await tk.name(), version: "2", chainId: cfg().chainId, verifyingContract: cfg().token };
+    // Same domain as checkout signing (sign.js checks it against the token's DOMAIN_SEPARATOR).
+    const domain = await window.LaybySign.domainOf(ethers, tk, cfg().chainId);
     const types = { CancelAuthorization: [{ name: "authorizer", type: "address" }, { name: "nonce", type: "bytes32" }] };
     const left = [];
     for (let k = it.plan.paidCount + 1; k <= it.listing.count; k++) left.push(k);
@@ -323,6 +339,9 @@
   async function mintAndList(L, f) {
     const signer = await C().signer();
     const me = await signer.getAddress();
+    if (!(await layby().nftAllowed(cfg().demoPass))) {
+      throw window.LaybyErrors.plain("Layby doesn't accept demo passes on this deployment yet. Nothing was minted.");
+    }
     const pass = new ethers.Contract(cfg().demoPass, ABI().demoPass, signer);
     const json = JSON.stringify({ name: f.name, kind: f.kind, description: f.kind });
     const uri = "data:application/json;base64," + btoa(String.fromCharCode(...new TextEncoder().encode(json)));
@@ -348,6 +367,12 @@
     return L.tx(`Sending ${window.LaybyUI.tok(amount)} to your smart account.`, () => tk.transfer(address, amount));
   }
 
+  async function fundGas(L, address, wei) {
+    const signer = await C().signer();
+    return L.tx(`Sending ${ethers.formatEther(wei)} tQDAY to your smart account for network fees.`,
+      () => signer.sendTransaction({ to: address, value: wei }));
+  }
+
   async function revokeSession(L, address, key) {
     const acct = await wr(address, ABI().account);
     return L.tx("Revoking the key.", () => acct.revokeSession(key));
@@ -356,6 +381,6 @@
   window.LaybyLive = {
     mode: "live", now, listings, item, events, paidTx, myPlans, merchant, balance, account, accountAddress, feeBps,
     checkoutWallet, checkoutAccount, payNow, cancel, stopFuture, foreclose, collect, delist, mintAndList,
-    createAccount, fundAccount, revokeSession,
+    createAccount, fundAccount, fundGas, revokeSession,
   };
 })();

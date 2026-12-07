@@ -46,6 +46,7 @@
     { key: "0x7Fa1b2C3D4e5F60718293a4B5c6D7e8F90123456", session: { target: "0x1a7b000000000000000000000000000000000001", selector: "0x5ad3c6b0", planId: 4, validAfter: t0 - 9 * DAY, validUntil: t0 - DAY, usesLeft: 0 }, active: false },
   ];
   let acctBalance = 67_500_000n;
+  let acctGas = 12_000_000_000_000_000n; // 0.012 tQDAY: below the 0.02 the site asks for, to show the warning
 
   // Build a believable event history for each started plan.
   const S = window.LaybySchedule;
@@ -112,7 +113,7 @@
     },
     async balance() { return { token: 184_250_000n, gas: 2_400_000_000_000_000_000n }; },
     async accountAddress() { return ACCOUNT; },
-    async account() { return { address: ACCOUNT, deployed: true, balance: acctBalance, sessions: sessions.map((s) => Object.assign({}, s)) }; },
+    async account() { return { address: ACCOUNT, deployed: true, balance: acctBalance, gas: acctGas, sessions: sessions.map((s) => Object.assign({}, s, { session: Object.assign({}, s.session) })) }; },
     async feeBps() { return 100; },
 
     async checkoutWallet(Lg, id, onProgress) {
@@ -174,6 +175,10 @@
     },
     async createAccount(Lg) { await Lg.tx("Creating your smart account.", async () => fakeTx()); },
     async fundAccount(Lg, address, amount) { await Lg.tx(`Sending ${window.LaybyUI.tok(amount)} to your smart account.`, async () => fakeTx()); acctBalance += amount; },
+    async fundGas(Lg, address, wei) {
+      await Lg.tx(`Sending ${ethers.formatEther(wei)} tQDAY to your smart account for network fees.`, async () => fakeTx());
+      acctGas += wei;
+    },
     async revokeSession(Lg, address, key) {
       await Lg.tx("Revoking the key.", async () => fakeTx());
       sessions.forEach((s) => { if (s.key === key) { s.active = false; s.session.usesLeft = 0; } });
