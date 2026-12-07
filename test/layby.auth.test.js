@@ -8,7 +8,7 @@ const Status = { None: 0, Listed: 1, Active: 2, PaidOff: 3, Foreclosed: 4, Cance
 const Mode = { Auth: 0, Pull: 1 };
 
 describe("Layby: listings, authorised checkout, collect, payoff", () => {
-  let token, nft, layby, laybyAddr, merchant, buyer, other, feeRec, collector;
+  let token, nft, layby, laybyAddr, owner, merchant, buyer, other, feeRec, collector;
   const PRICE = 1_000_000n; // 1 tUSD8
   const DOWN_BPS = 2500;
   const COUNT = 3;
@@ -17,11 +17,12 @@ describe("Layby: listings, authorised checkout, collect, payoff", () => {
   const RESTOCK = 1000;
 
   beforeEach(async () => {
-    [, merchant, buyer, other, feeRec, collector] = await ethers.getSigners();
+    [owner, merchant, buyer, other, feeRec, collector] = await ethers.getSigners();
     token = await (await ethers.getContractFactory("MockUSD8")).deploy();
     nft = await (await ethers.getContractFactory("DemoPass")).deploy();
     layby = await (await ethers.getContractFactory("Layby")).deploy(await token.getAddress(), feeRec.address, 100);
     laybyAddr = await layby.getAddress();
+    await layby.connect(owner).setNftAllowed(await nft.getAddress(), true);
     await token.mint(buyer.address, 10_000_000n);
     await nft.mint(merchant.address, "ipfs://pass");
     await nft.connect(merchant).setApprovalForAll(laybyAddr, true);
@@ -45,6 +46,38 @@ describe("Layby: listings, authorised checkout, collect, payoff", () => {
     const F = await ethers.getContractFactory("Layby");
     await expect(F.deploy(await token.getAddress(), feeRec.address, 301)).to.be.revertedWithCustomError(layby, "BadPlan");
     await F.deploy(await token.getAddress(), feeRec.address, 300);
+  });
+
+  it("list rejects an NFT contract that is not allowed", async () => {
+    const rogue = await (await ethers.getContractFactory("DemoPass")).deploy();
+    await rogue.mint(merchant.address, "ipfs://rogue");
+    await rogue.connect(merchant).setApprovalForAll(laybyAddr, true);
+    await expect(layby.connect(merchant).list(await rogue.getAddress(), 1, PRICE, DOWN_BPS, COUNT, INTERVAL, GRACE, RESTOCK))
+      .to.be.revertedWithCustomError(layby, "NftNotAllowed");
+    // the receiver hook refuses tokens from contracts that are not allowed
+    await expect(rogue.connect(merchant)["safeTransferFrom(address,address,uint256)"](merchant.address, laybyAddr, 1))
+      .to.be.reverted;
+    expect(await rogue.ownerOf(1)).to.equal(merchant.address);
+  });
+
+  it("owner can allow and disallow", async () => {
+    const n = await nft.getAddress();
+    expect(await layby.owner()).to.equal(owner.address);
+    expect(await layby.nftAllowed(n)).to.equal(true);
+    await expect(layby.connect(owner).setNftAllowed(n, false)).to.emit(layby, "NftAllowed").withArgs(n, false);
+    expect(await layby.nftAllowed(n)).to.equal(false);
+    await expect(layby.connect(merchant).list(n, 1, PRICE, DOWN_BPS, COUNT, INTERVAL, GRACE, RESTOCK))
+      .to.be.revertedWithCustomError(layby, "NftNotAllowed");
+    await expect(layby.connect(owner).setNftAllowed(n, true)).to.emit(layby, "NftAllowed").withArgs(n, true);
+    await layby.connect(merchant).list(n, 1, PRICE, DOWN_BPS, COUNT, INTERVAL, GRACE, RESTOCK);
+    expect(await nft.ownerOf(1)).to.equal(laybyAddr);
+  });
+
+  it("stranger cannot allow", async () => {
+    const rogue = await (await ethers.getContractFactory("DemoPass")).deploy();
+    await expect(layby.connect(merchant).setNftAllowed(await rogue.getAddress(), true))
+      .to.be.revertedWithCustomError(layby, "OwnableUnauthorizedAccount").withArgs(merchant.address);
+    expect(await layby.nftAllowed(await rogue.getAddress())).to.equal(false);
   });
 
   it("list escrows the NFT and validates limits", async () => {
@@ -120,11 +153,35 @@ describe("Layby: listings, authorised checkout, collect, payoff", () => {
 
   it("rejects start more than 300s from now", async () => {
     const id = await listDefault();
-    const now = BigInt(await time.latest());
-    for (const start of [now + 302n, now - 300n]) {
+    // exactly 301s either side of the block time is rejected
+    for (const d of [301n, -301n]) {
+      const T = BigInt(await time.latest()) + 10n;
+      const start = T + d;
       const sigs = await signAuths(token, buyer, layby, id, start);
+      await time.setNextBlockTimestamp(T);
       await expect(layby.connect(buyer).checkoutWithAuths(id, start, sigs)).to.be.revertedWithCustomError(layby, "BadPlan");
     }
+    // exactly 300s is accepted (both directions)
+    for (const d of [300n, -300n]) {
+      const T = BigInt(await time.latest()) + 10n;
+      const start = T + d;
+      await nft.mint(merchant.address, "ipfs://b");
+      const tokenId = (await nft.nextId()) - 1n;
+      await layby.connect(merchant).list(await nft.getAddress(), tokenId, PRICE, DOWN_BPS, COUNT, INTERVAL, GRACE, RESTOCK);
+      const bid = await layby.listingCount();
+      const sigs = await signAuths(token, buyer, layby, bid, start);
+      await time.setNextBlockTimestamp(T);
+      await layby.connect(buyer).checkoutWithAuths(bid, start, sigs);
+      expect(await layby.status(bid)).to.equal(Status.Active);
+    }
+  });
+
+  it("malformed signature gives BadSignature, not a token revert", async () => {
+    const id = await listDefault();
+    const start = BigInt(await time.latest()) + 1n;
+    const sigs = await signAuths(token, buyer, layby, id, start);
+    sigs[1] = { ...sigs[1], v: 0 };
+    await expect(layby.connect(buyer).checkoutWithAuths(id, start, sigs)).to.be.revertedWithCustomError(layby, "BadSignature");
   });
 
   it("collect before window reverts", async () => {

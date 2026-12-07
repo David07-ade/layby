@@ -6,13 +6,14 @@ import {IERC721Receiver} from "@openzeppelin/contracts/token/ERC721/IERC721Recei
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
+import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {IERC3009} from "./interfaces/IERC3009.sol";
 
 /// @title Layby
 /// @notice Pay-in-N instalment plans for NFTs, paid in an EIP-3009 stablecoin (tUSD8).
 ///         The item and every payment stay in escrow here until the plan settles.
 ///         The plan id is the listing id: one item, at most one plan.
-contract Layby is ReentrancyGuard, IERC721Receiver {
+contract Layby is ReentrancyGuard, Ownable, IERC721Receiver {
     using SafeERC20 for IERC3009;
 
     enum Status { None, Listed, Active, PaidOff, Foreclosed, Cancelled, Delisted }
@@ -52,7 +53,9 @@ contract Layby is ReentrancyGuard, IERC721Receiver {
     error BadPlan();
     error NotBuyer();
     error NotMerchant();
+    error NftNotAllowed();
 
+    event NftAllowed(address indexed nft, bool allowed);
     event Listed(uint256 indexed id, address indexed merchant, address nft, uint256 tokenId, uint128 price);
     event Delisted(uint256 indexed id);
     event PlanStarted(uint256 indexed id, address indexed buyer, Mode mode, uint64 start);
@@ -76,13 +79,16 @@ contract Layby is ReentrancyGuard, IERC721Receiver {
     address public immutable feeRecipient;
     uint16 public immutable feeBps;
 
+    /// NFT contracts the owner trusts to escrow and transfer honestly (review I1).
+    mapping(address => bool) public nftAllowed;
+
     uint256 private _listingCount;
     mapping(uint256 => Listing) private _listings;
     mapping(uint256 => Plan) private _plans;
     /// Stored authorisations for instalments 1..count (Mode.Auth).
     mapping(uint256 => mapping(uint8 => Sig)) private _sigs;
 
-    constructor(address token_, address feeRecipient_, uint16 feeBps_) {
+    constructor(address token_, address feeRecipient_, uint16 feeBps_) Ownable(msg.sender) {
         if (token_ == address(0) || feeRecipient_ == address(0) || feeBps_ > MAX_FEE_BPS) revert BadPlan();
         token = IERC3009(token_);
         feeRecipient = feeRecipient_;
@@ -90,6 +96,13 @@ contract Layby is ReentrancyGuard, IERC721Receiver {
     }
 
     // ------------------------------------------------------------------ listings
+
+    /// @notice Owner allows or disallows an NFT contract for new listings. Disallowing does not
+    ///         affect listings already made.
+    function setNftAllowed(address nft, bool allowed) external onlyOwner {
+        nftAllowed[nft] = allowed;
+        emit NftAllowed(nft, allowed);
+    }
 
     /// @notice List an NFT for instalment sale. Ids start at 1; the NFT moves into escrow now.
     function list(
@@ -106,6 +119,7 @@ contract Layby is ReentrancyGuard, IERC721Receiver {
             nft == address(0) || price == 0 || count == 0 || count > MAX_COUNT || interval < MIN_INTERVAL
                 || grace == 0 || grace > interval || downBps > 10000 || restockBps > MAX_RESTOCK_BPS
         ) revert BadPlan();
+        if (!nftAllowed[nft]) revert NftNotAllowed();
 
         id = ++_listingCount;
         _listings[id] = Listing({
@@ -292,7 +306,10 @@ contract Layby is ReentrancyGuard, IERC721Receiver {
         return _sigs[id][k];
     }
 
-    function onERC721Received(address, address, uint256, bytes calldata) external pure returns (bytes4) {
+    /// @dev Listing uses transferFrom, so this hook is only hit by stray safeTransfers.
+    ///      Refuse anything from a contract that is not allowed, so it cannot get stuck here.
+    function onERC721Received(address, address, uint256, bytes calldata) external view returns (bytes4) {
+        if (!nftAllowed[msg.sender]) revert NftNotAllowed();
         return IERC721Receiver.onERC721Received.selector;
     }
 

@@ -21,6 +21,7 @@ describe("Layby: pull mode, catch-up payments, foreclose and cancel", () => {
     nft = await (await ethers.getContractFactory("DemoPass")).deploy();
     layby = await (await ethers.getContractFactory("Layby")).deploy(await token.getAddress(), feeRec.address, 100);
     laybyAddr = await layby.getAddress();
+    await layby.setNftAllowed(await nft.getAddress(), true);
     await token.mint(buyer.address, START_BAL);
     await token.mint(other.address, START_BAL);
     await nft.mint(merchant.address, "ipfs://pass");

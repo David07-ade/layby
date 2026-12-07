@@ -3,7 +3,7 @@
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();
   else root.LaybySign = factory();
-})(this, function () {
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
   const TYPES = {
     ReceiveWithAuthorization: [
       { name: "from", type: "address" },
@@ -30,13 +30,21 @@
   }
 
   /// The token's EIP-712 domain: { name, version: "2", chainId, verifyingContract }.
+  /// Throws before any wallet prompt if it does not match the token's DOMAIN_SEPARATOR().
   async function domainOf(ethers, token, chainId) {
-    return {
+    const domain = {
       name: await token.name(),
       version: "2",
       chainId: chainId != null ? BigInt(chainId) : await chainIdOf(token),
       verifyingContract: await addressOf(token),
     };
+    if (typeof token.DOMAIN_SEPARATOR === "function") {
+      const onchain = await token.DOMAIN_SEPARATOR();
+      if (ethers.TypedDataEncoder.hashDomain(domain).toLowerCase() !== String(onchain).toLowerCase()) {
+        throw new Error("This token's signing details don't match what we expected, so we stopped before asking you to sign.");
+      }
+    }
+    return domain;
   }
 
   /// One typed-data payload per payment: k = 0 is the down payment, 1..count the instalments.
