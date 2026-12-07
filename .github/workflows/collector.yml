@@ -1,0 +1,43 @@
+name: collector
+
+# Runs the Layby collector on GitHub's machines so instalments are collected while
+# nobody's computer is on. Each run keeps the collector going for 5 h 50 min; the
+# schedule starts a new run every 6 hours, and only one run is ever active.
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: collector
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      # Keep the scan cursor and pending-transaction map between runs.
+      - uses: actions/cache@v4
+        with:
+          path: collector/.state.json
+          key: collector-state-${{ github.run_id }}
+          restore-keys: collector-state-
+      - name: Run collector
+        env:
+          # A testnet-only key that holds a little tQDAY for gas. It can't move anyone's tUSD8.
+          COLLECTOR_KEY: ${{ secrets.COLLECTOR_KEY }}
+          NETWORK: aevum
+          RUN_FOR_MS: "21000000"
+        run: |
+          if [ -z "$COLLECTOR_KEY" ]; then echo "COLLECTOR_KEY secret is not set"; exit 1; fi
+          node collector/src/index.js

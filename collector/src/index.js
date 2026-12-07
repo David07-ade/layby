@@ -229,7 +229,13 @@ async function main() {
   // thing to rule out when the collector misbehaves.
   const skew = await withRetry(() => ctx.clock.sync());
   logLine({ action: "start", network: cfg.network, layby: cfg.layby, collector: wallet.address, tickMs: cfg.tickMs, skew: Math.round(skew * 10) / 10 });
+  const stopAt = cfg.runForMs > 0 ? Date.now() + cfg.runForMs : Infinity;
   for (;;) {
+    if (Date.now() >= stopAt) {
+      savePending(ctx);
+      logLine({ action: "stop", reason: "run-for elapsed" });
+      return;
+    }
     try {
       await tick(ctx);
     } catch (e) {

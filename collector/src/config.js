@@ -23,6 +23,8 @@ function loadConfig(env = process.env) {
     rpc: env.RPC || "https://rpc-test.qday.info",
     network,
     tickMs: Number(env.TICK_MS || 10000),
+    // Stop cleanly after this many ms (0 = run forever). GitHub Actions runs use it to end before the 6 h job limit.
+    runForMs: Number(env.RUN_FOR_MS || 0),
     verificationGas: env.VERIFICATION_GAS ? BigInt(env.VERIFICATION_GAS) : undefined,
     deployments: d,
     layby: d.layby,
