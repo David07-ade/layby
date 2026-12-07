@@ -73,6 +73,14 @@ describe("Layby: listings, authorised checkout, collect, payoff", () => {
     expect(await nft.ownerOf(1)).to.equal(laybyAddr);
   });
 
+  it("a stray safeTransfer of an allowed NFT is refused too", async () => {
+    const id = await nft.nextId();
+    await nft.mint(merchant.address, "ipfs://stray");
+    await expect(nft.connect(merchant)["safeTransferFrom(address,address,uint256)"](merchant.address, laybyAddr, id))
+      .to.be.revertedWithCustomError(layby, "NftNotAllowed");
+    expect(await nft.ownerOf(id)).to.equal(merchant.address);
+  });
+
   it("stranger cannot allow", async () => {
     const rogue = await (await ethers.getContractFactory("DemoPass")).deploy();
     await expect(layby.connect(merchant).setNftAllowed(await rogue.getAddress(), true))

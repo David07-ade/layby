@@ -9,6 +9,8 @@ import {PackedUserOperation} from "./PackedUserOperation.sol";
 /// @notice Minimal ERC-4337 v0.7 smart account. The owner can do anything; a session key can only
 ///         call one selector on one target for one plan id, a limited number of times, inside a
 ///         time window. Layby uses it to let a key pay exactly one instalment at a time.
+///         Sessions are keyed by (key, planId), so one collector key can hold a separate
+///         session for every plan the account is paying.
 contract LaybyAccount {
     struct Session {
         address target;
@@ -32,10 +34,10 @@ contract LaybyAccount {
     /// @notice Highest maxFeePerGas a session-key op may set (default 10 gwei; Aevum runs ~1 gwei).
     uint256 public sessionMaxFeePerGas = 10 gwei;
 
-    mapping(address => Session) private _sessions;
+    mapping(address => mapping(uint256 => Session)) private _sessions;
 
-    event SessionAdded(address indexed key, uint256 planId, uint48 validUntil, uint16 uses);
-    event SessionRevoked(address indexed key);
+    event SessionAdded(address indexed key, uint256 indexed planId, uint48 validUntil, uint16 uses);
+    event SessionRevoked(address indexed key, uint256 indexed planId);
     event SessionMaxFeePerGasSet(uint256 maxFeePerGas);
 
     error NotAllowed();
@@ -93,7 +95,7 @@ contract LaybyAccount {
             key == address(0) || s.target == address(0) || s.target == address(this) || s.target == entryPoint
                 || s.usesLeft == 0 || (s.validUntil != 0 && s.validUntil <= s.validAfter)
         ) revert BadSession();
-        _sessions[key] = s;
+        _sessions[key][s.planId] = s;
         emit SessionAdded(key, s.planId, s.validUntil, s.usesLeft);
     }
 
@@ -102,13 +104,13 @@ contract LaybyAccount {
         emit SessionMaxFeePerGasSet(maxFeePerGas);
     }
 
-    function revokeSession(address key) external onlyOwnerOrSelf {
-        delete _sessions[key];
-        emit SessionRevoked(key);
+    function revokeSession(address key, uint256 planId) external onlyOwnerOrSelf {
+        delete _sessions[key][planId];
+        emit SessionRevoked(key, planId);
     }
 
-    function sessions(address key) external view returns (Session memory) {
-        return _sessions[key];
+    function sessions(address key, uint256 planId) external view returns (Session memory) {
+        return _sessions[key][planId];
     }
 
     // ---------------------------------------------------------------- ERC-4337
@@ -140,7 +142,9 @@ contract LaybyAccount {
         (address recovered, ECDSA.RecoverError rerr,) = ECDSA.tryRecover(digest, sig[20:]);
         if (rerr != ECDSA.RecoverError.NoError || recovered != key) return SIG_VALIDATION_FAILED;
 
-        Session storage s = _sessions[key];
+        (bool shaped, uint256 planId) = _planIdOf(op.callData);
+        if (!shaped) return SIG_VALIDATION_FAILED;
+        Session storage s = _sessions[key][planId];
         if (s.usesLeft == 0) return SIG_VALIDATION_FAILED;
         if (!_gasAllowed(op)) return SIG_VALIDATION_FAILED;
         if (!_callAllowed(op.callData, s.target, s.selector, s.planId)) return SIG_VALIDATION_FAILED;
@@ -159,24 +163,38 @@ contract LaybyAccount {
         return uint128(uint256(op.gasFees)) <= sessionMaxFeePerGas; // maxFeePerGas (low half)
     }
 
+    /// @dev Finds the inner call data of `execute(target, value, data)`, following the ABI offset
+    ///      exactly as the decoder in `execute` will, so what is checked is what runs.
+    ///      Returns ok=false unless the shape is valid and data holds at least selector ++ word.
+    function _innerData(bytes calldata cd) private pure returns (bool ok, uint256 start) {
+        if (cd.length < 100 || bytes4(cd[:4]) != this.execute.selector) return (false, 0);
+        uint256 off = uint256(bytes32(cd[68:100]));
+        if (off > cd.length) return (false, 0); // overflow guard
+        uint256 lenPos = 4 + off;
+        if (lenPos + 32 > cd.length) return (false, 0);
+        uint256 dlen = uint256(bytes32(cd[lenPos:lenPos + 32]));
+        start = lenPos + 32;
+        if (dlen < 36 || dlen > cd.length || start + dlen > cd.length) return (false, 0);
+        ok = true;
+    }
+
+    /// @dev The plan id a session op is for: the first argument of the inner call.
+    function _planIdOf(bytes calldata cd) private pure returns (bool ok, uint256 planId) {
+        uint256 start;
+        (ok, start) = _innerData(cd);
+        if (ok) planId = uint256(bytes32(cd[start + 4:start + 36]));
+    }
+
     /// @dev Accepts only `execute(target, 0, data)` where data = selector ++ planId ++ ...
-    ///      Follows the ABI offset exactly as the decoder in `execute` will, so what is checked
-    ///      here is what runs.
     function _callAllowed(bytes calldata cd, address target, bytes4 selector, uint256 planId)
         private
         pure
         returns (bool)
     {
-        if (cd.length < 100 || bytes4(cd[:4]) != this.execute.selector) return false;
+        (bool ok, uint256 start) = _innerData(cd);
+        if (!ok) return false;
         if (uint256(bytes32(cd[4:36])) != uint256(uint160(target))) return false; // also rejects dirty bits
         if (uint256(bytes32(cd[36:68])) != 0) return false; // no value
-        uint256 off = uint256(bytes32(cd[68:100]));
-        if (off > cd.length) return false; // overflow guard
-        uint256 lenPos = 4 + off;
-        if (lenPos + 32 > cd.length) return false;
-        uint256 dlen = uint256(bytes32(cd[lenPos:lenPos + 32]));
-        uint256 start = lenPos + 32;
-        if (dlen < 36 || dlen > cd.length || start + dlen > cd.length) return false;
         if (bytes4(cd[start:start + 4]) != selector) return false;
         return uint256(bytes32(cd[start + 4:start + 36])) == planId;
     }

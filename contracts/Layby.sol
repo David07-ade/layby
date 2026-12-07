@@ -312,11 +312,11 @@ contract Layby is ReentrancyGuard, Ownable, IERC721Receiver {
         return _sigs[id][k];
     }
 
-    /// @dev Listing uses transferFrom, so this hook is only hit by stray safeTransfers.
-    ///      Refuse anything from a contract that is not allowed, so it cannot get stuck here.
-    function onERC721Received(address, address, uint256, bytes calldata) external view returns (bytes4) {
-        if (!nftAllowed[msg.sender]) revert NftNotAllowed();
-        return IERC721Receiver.onERC721Received.selector;
+    /// @dev Listing uses transferFrom, so this hook is only ever hit by stray safeTransfers.
+    ///      Refuse every one of them, so no NFT (allowed or not) can arrive outside a listing and
+    ///      get stuck here.
+    function onERC721Received(address, address, uint256, bytes calldata) external pure returns (bytes4) {
+        revert NftNotAllowed();
     }
 
     // ------------------------------------------------------------------ internals

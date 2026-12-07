@@ -42,6 +42,35 @@ async function createAccount(factory, owner, salt = 0n) {
   return ethers.getContractAt("LaybyAccount", addr);
 }
 
+
+// Two Pull-mode plans on one account, same collector key, real Layby. Returns what tests need.
+async function twoPlanSetup({ owner, keySigner, token, factory }, epAddr) {
+  const [, , , , merchant, , feeRec] = await ethers.getSigners();
+  const layby = await (await ethers.getContractFactory("Layby")).deploy(await token.getAddress(), feeRec.address, 100);
+  const nft = await (await ethers.getContractFactory("DemoPass")).deploy();
+  const laybyAddr = await layby.getAddress();
+  await layby.setNftAllowed(await nft.getAddress(), true);
+  await nft.mint(merchant.address, "ipfs://a");
+  await nft.mint(merchant.address, "ipfs://b");
+  await nft.connect(merchant).setApprovalForAll(laybyAddr, true);
+  for (const t of [1, 2]) await layby.connect(merchant).list(await nft.getAddress(), t, 1_000_000n, 2500, 3, 120, 60, 1000);
+  const account = await createAccount(factory, owner, 99n);
+  const accAddr = await account.getAddress();
+  await token.mint(accAddr, 10_000_000n);
+  const tk = await token.getAddress();
+  await account.connect(owner).execute(tk, 0, token.interface.encodeFunctionData("approve", [laybyAddr, 2_000_000n]));
+  const payNextSel = layby.interface.getFunction("payNext").selector;
+  for (const id of [1n, 2n]) {
+    const now = BigInt(await time.latest());
+    await account.connect(owner).execute(laybyAddr, 0, layby.interface.encodeFunctionData("checkout", [id, now + 1n]));
+    const s = { target: laybyAddr, selector: payNextSel, planId: id, validAfter: 0, validUntil: Number(now) + 86_400, usesLeft: 3 };
+    await expect(account.connect(owner).addSession(keySigner.address, s))
+      .to.emit(account, "SessionAdded").withArgs(keySigner.address, id, s.validUntil, 3);
+  }
+  void epAddr;
+  return { layby, laybyAddr, account, accAddr };
+}
+
 const describeFork = process.env.FORK === "1" ? describe : describe.skip;
 
 describeFork("LaybyAccount on Aevum fork (real EntryPoint v0.7)", function () {
@@ -117,7 +146,7 @@ describeFork("LaybyAccount on Aevum fork (real EntryPoint v0.7)", function () {
     const amount = await stub.INSTALMENT();
     const op = await sessionOp(execData(await stub.getAddress(), 0, stub.interface.encodeFunctionData("payNext", [1])));
     await expect(handle(op)).to.emit(stub, "Paid").withArgs(1, 1, amount, accAddr);
-    expect((await account.sessions(keySigner.address)).usesLeft).to.equal(1);
+    expect((await account.sessions(keySigner.address, 1n)).usesLeft).to.equal(1);
   });
 
   it("session key rejected for other plan id", async () => {
@@ -154,13 +183,31 @@ describeFork("LaybyAccount on Aevum fork (real EntryPoint v0.7)", function () {
     await expect(handle(await sessionOp(await payData()))).to.be.revertedWithCustomError(ep, "FailedOp").withArgs(0, "AA24 signature error");
     // revoke
     await addSession({ usesLeft: 5 });
-    await expect(account.connect(owner).revokeSession(keySigner.address)).to.emit(account, "SessionRevoked").withArgs(keySigner.address);
+    await expect(account.connect(owner).revokeSession(keySigner.address, 1n)).to.emit(account, "SessionRevoked").withArgs(keySigner.address, 1n);
     await expect(handle(await sessionOp(await payData()))).to.be.revertedWithCustomError(ep, "FailedOp").withArgs(0, "AA24 signature error");
     // expired
     const now = await time.latest();
     await addSession({ usesLeft: 5, validUntil: now + 100 });
     await time.increase(200);
     await expect(handle(await sessionOp(await payData()))).to.be.revertedWithCustomError(ep, "FailedOp").withArgs(0, "AA22 expired or not due");
+  });
+
+  it("one key, two plans on one account: both pay to PaidOff through the EntryPoint", async () => {
+    const t = await twoPlanSetup({ owner, keySigner, token, factory }, ENTRYPOINT);
+    await ep.depositTo(t.accAddr, { value: ethers.parseEther("1") });
+    for (let k = 1; k <= 3; k++) {
+      for (const id of [1n, 2n]) {
+        const cd = t.account.interface.encodeFunctionData("execute", [t.laybyAddr, 0, t.layby.interface.encodeFunctionData("payNext", [id])]);
+        const op = baseOp(t.accAddr, await ep.getNonce(t.accAddr, 0), cd);
+        const h = await ep.getUserOpHash(op);
+        op.signature = ethers.concat([keySigner.address, await keySigner.signMessage(ethers.getBytes(h))]);
+        await expect(handle(op)).to.emit(t.layby, "Paid");
+      }
+    }
+    expect(await t.layby.status(1)).to.equal(3n); // PaidOff
+    expect(await t.layby.status(2)).to.equal(3n);
+    expect((await t.account.sessions(keySigner.address, 1n)).usesLeft).to.equal(0);
+    expect((await t.account.sessions(keySigner.address, 2n)).usesLeft).to.equal(0);
   });
 
   it("factory address is deterministic", async () => {
@@ -223,9 +270,9 @@ describe("LaybyAccount validation (local, EOA as EntryPoint)", () => {
     await addSession();
     expect(await validate(await opWith(await payNext(1), keySigner, true))).to.equal(packed(2_000_000_000, 10));
     await account.connect(epSigner).validateUserOp(await opWith(await payNext(2), keySigner, true), hash, 0);
-    expect((await account.sessions(keySigner.address)).usesLeft).to.equal(2); // failure: no decrement
+    expect((await account.sessions(keySigner.address, 1n)).usesLeft).to.equal(2); // failure: no decrement
     await account.connect(epSigner).validateUserOp(await opWith(await payNext(1), keySigner, true), hash, 0);
-    expect((await account.sessions(keySigner.address)).usesLeft).to.equal(1);
+    expect((await account.sessions(keySigner.address, 1n)).usesLeft).to.equal(1);
   });
 
   it("session key: rejects wrong plan, selector, target, value, non-execute, wrong signer, revoked, exhausted", async () => {
@@ -252,7 +299,7 @@ describe("LaybyAccount validation (local, EOA as EntryPoint)", () => {
     expect(await validate(await opWith(await payNext(1), keySigner, true))).to.equal(1n);
     // revoked
     await addSession({ usesLeft: 5 });
-    await account.connect(owner).revokeSession(keySigner.address);
+    await account.connect(owner).revokeSession(keySigner.address, 1n);
     expect(await validate(await opWith(await payNext(1), keySigner, true))).to.equal(1n);
   });
 
@@ -265,10 +312,10 @@ describe("LaybyAccount validation (local, EOA as EntryPoint)", () => {
   it("only owner or self manage sessions; entry point or owner execute", async () => {
     const s = { target: await stub.getAddress(), selector: payNextSel, planId: 1n, validAfter: 0, validUntil: 0, usesLeft: 1 };
     await expect(account.connect(other).addSession(keySigner.address, s)).to.be.reverted;
-    await expect(account.connect(other).revokeSession(keySigner.address)).to.be.reverted;
+    await expect(account.connect(other).revokeSession(keySigner.address, 1n)).to.be.reverted;
     // self-call path: owner adds a session through execute -> addSession
     await account.connect(owner).execute(accAddr, 0, account.interface.encodeFunctionData("addSession", [keySigner.address, s]));
-    expect((await account.sessions(keySigner.address)).usesLeft).to.equal(1);
+    expect((await account.sessions(keySigner.address, 1n)).usesLeft).to.equal(1);
     await expect(account.connect(other).execute(accAddr, 0, "0x")).to.be.reverted;
     await expect(account.connect(other).executeBatch([], [])).to.be.reverted;
     await token.mint(accAddr, 10n);
@@ -282,7 +329,7 @@ describe("LaybyAccount validation (local, EOA as EntryPoint)", () => {
     op.paymasterAndData = ethers.concat([other.address, ethers.zeroPadValue("0x01", 32)]);
     expect(await validate(op)).to.equal(1n);
     await account.connect(epSigner).validateUserOp(op, hash, 0);
-    expect((await account.sessions(keySigner.address)).usesLeft).to.equal(2); // no use consumed
+    expect((await account.sessions(keySigner.address, 1n)).usesLeft).to.equal(2); // no use consumed
   });
 
   it("session op over gas caps is rejected", async () => {
@@ -301,7 +348,7 @@ describe("LaybyAccount validation (local, EOA as EntryPoint)", () => {
       expect(await validate(op)).to.equal(1n);
       await account.connect(epSigner).validateUserOp(op, hash, 0);
     }
-    expect((await account.sessions(keySigner.address)).usesLeft).to.equal(2);
+    expect((await account.sessions(keySigner.address, 1n)).usesLeft).to.equal(2);
     // owner ops are not capped
     const own = await opWith(pay, owner, false);
     own.accountGasLimits = packUints(5_000_000n, 5_000_000n);
@@ -320,7 +367,7 @@ describe("LaybyAccount validation (local, EOA as EntryPoint)", () => {
     over.gasFees = packUints(1n, 10_000_000_001n);
     expect(await validate(over)).to.equal(1n);
     await account.connect(epSigner).validateUserOp(over, hash, 0);
-    expect((await account.sessions(keySigner.address)).usesLeft).to.equal(2);
+    expect((await account.sessions(keySigner.address, 1n)).usesLeft).to.equal(2);
     // owner (or self) can raise the cap; others cannot
     await expect(account.connect(other).setSessionMaxFeePerGas(20_000_000_000n)).to.be.reverted;
     await account.connect(owner).setSessionMaxFeePerGas(20_000_000_000n);
@@ -345,6 +392,32 @@ describe("LaybyAccount validation (local, EOA as EntryPoint)", () => {
     await expect(account.connect(owner).addSession(ethers.ZeroAddress, base)).to.be.revertedWithCustomError(account, "BadSession");
     await account.connect(owner).addSession(keySigner.address, base);
     await account.connect(owner).addSession(keySigner.address, { ...base, validUntil: 0 }); // 0 = no expiry still allowed
+  });
+
+  it("sessions are per (key, plan): two plans with one key both pay to PaidOff", async () => {
+    const t = await twoPlanSetup({ owner, keySigner, token, factory }, epSigner.address);
+    const acct = t.account.connect(epSigner);
+    // this account's EntryPoint is the EOA epSigner (factory was deployed with it)
+    for (let k = 1; k <= 3; k++) {
+      for (const id of [1n, 2n]) {
+        const cd = t.account.interface.encodeFunctionData("execute", [t.laybyAddr, 0, t.layby.interface.encodeFunctionData("payNext", [id])]);
+        const op = baseOp(t.accAddr, 0n, cd);
+        op.signature = ethers.concat([keySigner.address, await keySigner.signMessage(ethers.getBytes(hash))]);
+        expect(await acct.validateUserOp.staticCall(op, hash, 0)).to.not.equal(1n);
+        await acct.validateUserOp(op, hash, 0);
+        await acct.execute(t.laybyAddr, 0, t.layby.interface.encodeFunctionData("payNext", [id]));
+        expect((await t.account.sessions(keySigner.address, id)).usesLeft).to.equal(BigInt(3 - k));
+      }
+    }
+    expect(await t.layby.status(1)).to.equal(3n); // PaidOff
+    expect(await t.layby.status(2)).to.equal(3n);
+    // revoking one plan's session leaves the other alone
+    const s = { target: t.laybyAddr, selector: t.layby.interface.getFunction("payNext").selector, validAfter: 0, validUntil: 0, usesLeft: 1 };
+    await t.account.connect(owner).addSession(keySigner.address, { ...s, planId: 7n });
+    await t.account.connect(owner).addSession(keySigner.address, { ...s, planId: 8n });
+    await expect(t.account.connect(owner).revokeSession(keySigner.address, 7n)).to.emit(t.account, "SessionRevoked").withArgs(keySigner.address, 7n);
+    expect((await t.account.sessions(keySigner.address, 7n)).usesLeft).to.equal(0);
+    expect((await t.account.sessions(keySigner.address, 8n)).usesLeft).to.equal(1);
   });
 
   it("factory address is deterministic (local)", async () => {
