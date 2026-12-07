@@ -2,12 +2,17 @@
 pragma solidity ^0.8.24;
 
 import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
-import {ERC20Permit} from "@openzeppelin/contracts/token/ERC20/extensions/ERC20Permit.sol";
+import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
+import {Nonces} from "@openzeppelin/contracts/utils/Nonces.sol";
+import {IERC20Permit} from "@openzeppelin/contracts/token/ERC20/extensions/IERC20Permit.sol";
 import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 import {IERC3009} from "../interfaces/IERC3009.sol";
 
 /// @notice Test token mirroring Circle FiatToken v2 EIP-3009 semantics. EIP-712 name "tUSD8", version "2".
-contract MockUSD8 is ERC20Permit {
+contract MockUSD8 is ERC20, EIP712, Nonces, IERC20Permit {
+    bytes32 private constant PERMIT_TYPEHASH =
+        keccak256("Permit(address owner,address spender,uint256 value,uint256 nonce,uint256 deadline)");
+
     bytes32 public constant RECEIVE_WITH_AUTHORIZATION_TYPEHASH =
         keccak256("ReceiveWithAuthorization(address from,address to,uint256 value,uint256 validAfter,uint256 validBefore,bytes32 nonce)");
     bytes32 public constant CANCEL_AUTHORIZATION_TYPEHASH =
@@ -18,23 +23,23 @@ contract MockUSD8 is ERC20Permit {
     event AuthorizationUsed(address indexed authorizer, bytes32 indexed nonce);
     event AuthorizationCanceled(address indexed authorizer, bytes32 indexed nonce);
 
-    constructor() ERC20("tUSD8", "tUSD8") ERC20Permit("tUSD8") {}
+    constructor() ERC20("tUSD8", "tUSD8") EIP712("tUSD8", "2") {}
 
-    // OZ ERC20Permit hardcodes version "1"; override the domain to version "2".
-    function _domainSeparatorV4Custom() private view returns (bytes32) {
-        return keccak256(
-            abi.encode(
-                keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"),
-                keccak256(bytes("tUSD8")),
-                keccak256(bytes("2")),
-                block.chainid,
-                address(this)
-            )
-        );
+    function DOMAIN_SEPARATOR() public view returns (bytes32) {
+        return _domainSeparatorV4();
     }
 
-    function DOMAIN_SEPARATOR() public view override returns (bytes32) {
-        return _domainSeparatorV4Custom();
+    function nonces(address owner) public view override(IERC20Permit, Nonces) returns (uint256) {
+        return super.nonces(owner);
+    }
+
+    function permit(address owner, address spender, uint256 value, uint256 deadline, uint8 v, bytes32 r, bytes32 s)
+        external
+    {
+        require(block.timestamp <= deadline, "ERC20Permit: expired deadline");
+        bytes32 structHash = keccak256(abi.encode(PERMIT_TYPEHASH, owner, spender, value, _useNonce(owner), deadline));
+        require(ECDSA.recover(_hashTypedDataV4(structHash), v, r, s) == owner, "ERC20Permit: invalid signature");
+        _approve(owner, spender, value);
     }
 
     function decimals() public pure override returns (uint8) {
