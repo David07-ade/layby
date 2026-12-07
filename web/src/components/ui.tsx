@@ -21,7 +21,15 @@ export function Tip({ children, tip }: { children: ReactNode; tip: ReactNode }) 
   return (
     <Tooltip.Root open={open} onOpenChange={setOpen} delayDuration={150}>
       <Tooltip.Trigger asChild>
-        <button type="button" className="term text-left" onClick={() => setOpen((o) => !o)}>
+        <button
+          type="button"
+          className="term text-left"
+          onPointerDown={(e) => e.preventDefault()}
+          onClick={(e) => {
+            e.preventDefault();
+            setOpen((o) => !o);
+          }}
+        >
           {children}
         </button>
       </Tooltip.Trigger>

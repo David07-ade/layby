@@ -239,7 +239,7 @@ export function ItemPage() {
               <p className="text-sm text-soft">Today</p>
               <Money v={rs[0].amount} size="lg" />
             </div>
-            <button className="btn-primary px-6" onClick={start}>
+            <button className="btn-primary px-6" onClick={start} disabled={!!me && way === "account" && !!acctProblem}>
               {!me ? "Connect wallet to pay" : way === "wallet" ? `Sign ${n} payments` : "Start with smart account"}
             </button>
           </div>

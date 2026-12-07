@@ -9,6 +9,7 @@ import { wagmiConfig } from "./app/wagmi";
 import { AppProvider, readDemoFlag } from "./app/AppContext";
 import { ToastProvider } from "./app/toasts";
 import { App } from "./App";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import "./index.css";
 
 const qc = new QueryClient({
@@ -25,7 +26,9 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <ToastProvider>
               <BrowserRouter>
                 <AppProvider demo={demo}>
-                  <App />
+                  <ErrorBoundary>
+                    <App />
+                  </ErrorBoundary>
                 </AppProvider>
               </BrowserRouter>
             </ToastProvider>

@@ -102,7 +102,9 @@ const NAV = [
 export function Layout({ children }: { children: ReactNode }) {
   const { demo, me } = useApp();
   const loc = useLocation();
-  useEffect(() => window.scrollTo(0, 0), [loc.pathname]);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [loc.pathname]);
   const home = me ? "Dashboard" : "Home";
 
   return (
@@ -112,7 +114,7 @@ export function Layout({ children }: { children: ReactNode }) {
       </a>
       <Wash />
       {demo && (
-        <div className="bg-ink text-bg">
+        <div className="bg-[#0C2D29] text-[#E3F1EB] dark:border-b dark:border-line/10">
           <div className="mx-auto flex max-w-page items-center justify-between gap-3 px-4 py-2 text-sm md:px-6">
             <p>
               <span className="font-bold">Demo mode.</span> Sample data, nothing touches the chain.
