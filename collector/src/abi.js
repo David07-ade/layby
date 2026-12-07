@@ -23,7 +23,7 @@ const LAYBY_ABI = [
 const ACCOUNT_ABI = [
   "function execute(address target, uint256 value, bytes data)",
   "function sessionMaxFeePerGas() view returns (uint256)",
-  "function sessions(address key) view returns (tuple(address target, bytes4 selector, uint256 planId, uint48 validAfter, uint48 validUntil, uint16 usesLeft))",
+  "function sessions(address key, uint256 planId) view returns (tuple(address target, bytes4 selector, uint256 planId, uint48 validAfter, uint48 validUntil, uint16 usesLeft))",
 ];
 
 const PACKED_OP = "tuple(address sender, uint256 nonce, bytes initCode, bytes callData, bytes32 accountGasLimits, uint256 preVerificationGas, bytes32 gasFees, bytes paymasterAndData, bytes signature)";

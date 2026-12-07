@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { pendingAction, bumpGasPrice, newEntry, replacedEntry, NonceTracker, REPLACE_AFTER_MS } = require("../src/pending.js");
+const { pendingAction, bumpGasPrice, newEntry, replacedEntry, NonceTracker, nextAfterPending, REPLACE_AFTER_MS } = require("../src/pending.js");
 
 const req = { to: "0x2222222222222222222222222222222222222222", data: "0x1234", gasLimit: 300000n };
 const entry = newEntry({ kind: "collect", k: 1n, nonce: 7, hash: "0xaa", gasPrice: 1000n, req, nowMs: 1_000_000 });
@@ -55,4 +55,16 @@ test("NonceTracker syncs from 'pending' once, increments locally, resyncs after 
   assert.equal(calls, 1);
   n.reset();
   assert.equal(await n.take(provider, "0x1"), 210);
+});
+
+test("NonceTracker never reuses a persisted pending nonce: max(node pending count, max pending nonce + 1)", async () => {
+  const provider = { getTransactionCount: async () => 5 };
+  const pending = { 1: { nonce: 5 }, 2: { nonce: 8 }, 3: { nonce: "6" } };
+  assert.equal(nextAfterPending(pending), 9);
+  assert.equal(nextAfterPending({}), 0);
+  const n = new NonceTracker();
+  assert.equal(await n.take(provider, "0x1", pending), 9);
+  assert.equal(await n.take(provider, "0x1", pending), 10);
+  const m = new NonceTracker();
+  assert.equal(await m.take({ getTransactionCount: async () => 12 }, "0x1", pending), 12, "node ahead wins");
 });

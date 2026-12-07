@@ -7,30 +7,33 @@
 // price), scan for new plans, then for each plan re-read the time, decide, and send without
 // waiting. A plan with a pending tx is skipped until that tx resolves.
 //
+// Time is CHAIN time (clock.js): local clock minus the skew to the latest block, measured at
+// startup and every minute. The local clock itself is never trusted.
+//
 //   npm run collector      (config from .env: COLLECTOR_KEY, RPC, NETWORK, TICK_MS)
 const { ethers } = require("ethers");
 const { LAYBY_ABI, ACCOUNT_ABI, ENTRY_POINT_ABI } = require("./abi.js");
 const { decide, sessionLive, Mode } = require("./decide.js");
+const { createChainClock } = require("./clock.js");
 const { loadPlans, loadState, updateState, knownPlans, markDone, doneIds, STATE_PATH } = require("./scan.js");
 const { withRetry, isRevert } = require("./retry.js");
 const { pendingAction, bumpGasPrice, newEntry, replacedEntry, NonceTracker, REPLACE_AFTER_MS } = require("./pending.js");
 const act = require("./act.js");
 
 const PAY_NEXT_SELECTOR = new ethers.Interface(LAYBY_ABI).getFunction("payNext").selector;
-const wallSeconds = () => Math.floor(Date.now() / 1000);
 const reason = (e) => String(e?.revert?.name || e?.reason || e?.shortMessage || e?.message || e).split("\n")[0];
 
 function logLine(fields, out = console.log) {
   out(JSON.stringify({ t: new Date().toISOString(), ...fields }));
 }
 
-/** Does `buyer` hold a live session for `key` that may call payNext(id) on layby? EOAs → false. */
+/** Does `buyer` hold a live session for (key, id) that may call payNext(id) on layby? EOAs → false. */
 async function isSessionAccount(provider, buyer, key, laybyAddr, id, now) {
   try {
     const code = await provider.getCode(buyer);
     if (!code || code === "0x") return false;
     const acct = new ethers.Contract(buyer, ACCOUNT_ABI, provider);
-    const s = await acct.sessions(key);
+    const s = await acct.sessions(key, id);
     return sessionLive(s, { layby: laybyAddr, selector: PAY_NEXT_SELECTOR, id, now });
   } catch {
     return false;
@@ -39,8 +42,11 @@ async function isSessionAccount(provider, buyer, key, laybyAddr, id, now) {
 
 function makeContext({
   wallet, laybyAddr, entryPointAddr, deployBlock = 0, statePath = STATE_PATH, verificationGas,
-  log = logLine, now, nowMs = () => Date.now(), replaceAfterMs = REPLACE_AFTER_MS,
+  log = logLine, now, nowMs = () => Date.now(), replaceAfterMs = REPLACE_AFTER_MS, clock,
 }) {
+  const chainClock = clock || createChainClock(wallet.provider, {
+    onSync: ({ skew, block, warn }) => log({ action: "clock", skew, block, ...(warn ? { warn: "local clock is more than 30 s off chain time; using chain time" } : {}) }),
+  });
   return {
     wallet,
     provider: wallet.provider,
@@ -50,7 +56,9 @@ function makeContext({
     statePath,
     verificationGas,
     log,
-    now: now || (async (provider) => ({ block: (await provider.getBlock("latest")).timestamp, wall: wallSeconds() })),
+    clock: chainClock,
+    // chain time in seconds; `now` may be injected by tests
+    now: now || (async () => chainClock.now()),
     nowMs,
     replaceAfterMs,
     nonces: new NonceTracker(),
@@ -122,22 +130,20 @@ async function processPlan(ctx, id, plan) {
   if (nd.validBefore === 0n) return { type: "done" };
 
   // Fresh time for every plan: earlier plans in this tick may have taken a while.
-  const times = await withRetry(() => ctx.now(provider));
-  const latest = Math.max(Number(times.block), Number(times.wall ?? times.block));
+  const now = Number(await withRetry(() => ctx.now(provider)));
   const pull = Number(plan.mode) === Mode.Pull;
-  const session = pull && (await isSessionAccount(provider, plan.buyer, wallet.address, layby.target, id, latest));
-  const d = decide(plan, nd, times, session);
+  const session = pull && (await isSessionAccount(provider, plan.buyer, wallet.address, layby.target, id, now));
+  const d = decide(plan, nd, now, session);
   if (d.type === "wait") return d;
 
   const k = Number(nd.k);
   try {
     let req, userOpHash;
-    if (d.type === "collect") req = await act.prepareLayby(layby, "collect", id, { idle: times.block <= Number(nd.validAfter) });
-    else if (d.type === "foreclose") req = await act.prepareLayby(layby, "foreclose", id, { idle: times.block < Number(nd.validBefore) });
+    if (d.type === "collect" || d.type === "foreclose") req = await act.prepareLayby(layby, d.type, id);
     else ({ req, userOpHash } = await act.prepareUserop({ entryPoint: ctx.entryPoint, layby, account: plan.buyer, id, wallet, verificationGas: ctx.verificationGas }));
 
     const gasPrice = await act.networkGasPrice(provider);
-    const nonce = await ctx.nonces.take(provider, wallet.address);
+    const nonce = await ctx.nonces.take(provider, wallet.address, pending);
     let hash;
     try {
       hash = await act.sendRequest(wallet, req, nonce, gasPrice);
@@ -219,7 +225,10 @@ async function main() {
   process.on("SIGINT", () => stop("SIGINT"));
   process.on("SIGTERM", () => stop("SIGTERM"));
 
-  logLine({ action: "start", network: cfg.network, layby: cfg.layby, collector: wallet.address, tickMs: cfg.tickMs });
+  // Measure the clock skew before anything else, and log it: a wrong local clock is the first
+  // thing to rule out when the collector misbehaves.
+  const skew = await withRetry(() => ctx.clock.sync());
+  logLine({ action: "start", network: cfg.network, layby: cfg.layby, collector: wallet.address, tickMs: cfg.tickMs, skew: Math.round(skew * 10) / 10 });
   for (;;) {
     try {
       await tick(ctx);

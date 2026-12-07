@@ -36,11 +36,11 @@ test("callData encodes execute(layby,0,payNext(id))", async () => {
 
 test("gas limits and fees are packed v0.7 style", async () => {
   const op = await buildPayNextOp(ACCOUNT, 1n, fakeEntryPoint({ gasPrice: 7n }), LAYBY, { maxFeeCap: 10n ** 10n });
-  assert.equal(BigInt(op.accountGasLimits), (300_000n << 128n) | 200_000n);
+  assert.equal(BigInt(op.accountGasLimits), (300_000n << 128n) | 245_000n);
   assert.equal(op.preVerificationGas, 60_000n);
   assert.equal(BigInt(op.gasFees), (14n << 128n) | 14n, "maxFee = priority = 2 × gasPrice");
   assert.equal(packUint128(1n, 2n), ethers.zeroPadValue(ethers.toBeHex((1n << 128n) | 2n), 32));
-  assert.deepEqual(GAS, { verification: 300_000n, call: 200_000n, preVerification: 60_000n });
+  assert.deepEqual(GAS, { verification: 300_000n, call: 245_000n, preVerification: 60_000n });
   const custom = await buildPayNextOp(ACCOUNT, 1n, fakeEntryPoint({ gasPrice: 1n }), LAYBY, { verificationGas: 450_000n, maxFeeCap: 1n });
   assert.equal(BigInt(custom.accountGasLimits) >> 128n, 450_000n);
 });

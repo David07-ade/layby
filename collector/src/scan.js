@@ -5,7 +5,7 @@ const fs = require("fs");
 const path = require("path");
 const { withRetry } = require("./retry.js");
 
-const CHUNK = 90;
+const CHUNK = 1000; // the Aevum RPC refuses eth_getLogs ranges over 1000 blocks
 const REORG_MARGIN = 5; // re-read the last few blocks each scan; plans are keyed by id, so re-reads are harmless
 const STATE_PATH = path.join(__dirname, "..", ".state.json");
 

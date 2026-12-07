@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { decide, sessionLive, STALE_S, Mode } = require("../src/decide.js");
+const { decide, sessionLive, CLOSE_MARGIN_S, Mode } = require("../src/decide.js");
 
 const VA = 1_000_000; // validAfter of the next instalment
 const VB = VA + 120; // validBefore
@@ -8,7 +8,7 @@ const nd = { k: 1n, amount: 5_000000n, validAfter: BigInt(VA), validBefore: BigI
 const settled = { k: 0n, amount: 0n, validAfter: 0n, validBefore: 0n };
 const auth = { buyer: "0xb", mode: Mode.Auth, start: VA - 120 };
 const pull = { buyer: "0xb", mode: Mode.Pull, start: VA - 120 };
-const at = (block, wall = block) => ({ block, wall });
+const at = (t) => t; // chain time
 
 test("before window → wait until validAfter", () => {
   assert.deepEqual(decide(auth, nd, at(VA - 30), false), { type: "wait", at: VA });
@@ -18,7 +18,7 @@ test("before window → wait until validAfter", () => {
 
 test("in window, Auth → collect", () => {
   assert.deepEqual(decide(auth, nd, at(VA + 1), false), { type: "collect" });
-  assert.deepEqual(decide(auth, nd, at(VB - 1), false), { type: "collect" });
+  assert.deepEqual(decide(auth, nd, at(VB - CLOSE_MARGIN_S - 1), false), { type: "collect" });
 });
 
 test("in window, Pull with session → userop", () => {
@@ -42,29 +42,25 @@ test("settled → wait with no time", () => {
 test("decide keeps retrying until validBefore", () => {
   // decide is stateless: a reverted collect (low balance) yields collect again next tick,
   // every tick through the window, and foreclose once the window has closed.
-  for (let t = VA + 1; t < VB; t += 10) {
+  for (let t = VA + 1; t < VB - CLOSE_MARGIN_S; t += 10) {
     assert.equal(decide(auth, nd, at(t), false).type, "collect", `t=${t}`);
   }
   assert.equal(decide(auth, nd, at(VB), false).type, "foreclose");
 });
 
-test("idle chain: acts once the wall clock is STALE_S past validAfter", () => {
-  const block = VA - 60; // last block is old
-  assert.equal(decide(auth, nd, at(block, VA + STALE_S - 1), false).type, "wait");
-  assert.deepEqual(decide(auth, nd, at(block, VA + STALE_S), false), { type: "collect" });
-  assert.deepEqual(decide(pull, nd, at(block, VA + STALE_S), true), { type: "userop" });
+test("within CLOSE_MARGIN_S of validBefore: no collect or userop, wait to foreclose", () => {
+  for (let t = VB - CLOSE_MARGIN_S; t < VB; t++) {
+    assert.deepEqual(decide(auth, nd, at(t), false), { type: "wait", at: VB }, `t=${t}`);
+    assert.deepEqual(decide(pull, nd, at(t), true), { type: "wait", at: VB }, `t=${t}`);
+  }
+  assert.deepEqual(decide(auth, nd, at(VB), false), { type: "foreclose" });
 });
 
-test("idle chain: never collects after validBefore by wall clock; forecloses STALE_S later", () => {
-  const block = VA - 60;
-  // the tx would mine at ≈ wall time, past validBefore: do not collect
-  assert.deepEqual(decide(auth, nd, at(block, VB), false), { type: "wait", at: VB + STALE_S });
-  assert.deepEqual(decide(pull, nd, at(block, VB + 3), true), { type: "wait", at: VB + STALE_S });
-  assert.deepEqual(decide(auth, nd, at(block, VB + STALE_S), false), { type: "foreclose" });
-});
-
-test("a single number for now means block = wall", () => {
-  assert.deepEqual(decide(auth, nd, VA + 1, false), { type: "collect" });
+test("there is no wall-clock shortcut: chain time alone decides", () => {
+  // the old idle-chain path acted 10 s past validAfter on the local clock; chain time before
+  // validAfter is always a wait, whatever the local clock says
+  assert.deepEqual(decide(auth, nd, at(VA - 1), false), { type: "wait", at: VA });
+  assert.equal(decide.length, 4);
 });
 
 test("sessionLive matches target, selector, plan, uses and validity", () => {

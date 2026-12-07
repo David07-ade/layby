@@ -1,21 +1,42 @@
 // Builds and sends the collector's transactions. Nothing here waits for a receipt: the tick loop
 // sends, records the tx as pending, and checks receipts at the start of the next tick.
 //
-// On a busy chain we simulate first so a revert costs no gas. On an idle chain the latest block
-// is older than the boundary we're acting on, so a simulation would wrongly say NotDue; we skip
-// it and use a fixed gas limit, because our tx itself mines a fresh block.
+// Every tx is simulated first (eth_estimateGas, which reverts like the real call would), so a
+// revert costs no gas. Aevum makes a block about every second, so the latest block is current.
+// Gas limit = estimate × 1.3; if the estimate fails for a non-revert reason (RPC trouble), the
+// call is simulated with eth_call and the fixed limit below is used.
 const { ethers } = require("ethers");
 const { buildPayNextOp, signSession } = require("./userop.js");
 const { LAYBY_ABI, ENTRY_POINT_ABI } = require("./abi.js");
+const { isRevert } = require("./retry.js");
 
-const GAS_LIMIT = { collect: 300_000n, foreclose: 400_000n, handleOps: 1_000_000n };
+// Fallback limits: worst-case gas measured on an Aevum fork against the real tUSD8
+// (test/fork.gas.test.js) × 1.5. collect: 201,996 (final instalment: payoff + NFT transfer);
+// foreclose: 276,112 (12-instalment plan, none paid, refund to an empty balance). handleOps: one
+// session UserOp measured 220,427, but the EntryPoint needs room for the full verification + call
+// limits, so 1M.
+const GAS_LIMIT = { collect: 305_000n, foreclose: 420_000n, handleOps: 1_000_000n };
+const ESTIMATE_NUM = 13n; // × 1.3
+const ESTIMATE_DEN = 10n;
 const laybyIface = new ethers.Interface(LAYBY_ABI);
 const epIface = new ethers.Interface(ENTRY_POINT_ABI);
 
-/** collect(id) or foreclose(id) as a tx request; simulated unless the chain is idle. */
-async function prepareLayby(layby, method, id, { idle = false } = {}) {
-  if (!idle) await layby[method].staticCall(id);
-  return { to: layby.target, data: laybyIface.encodeFunctionData(method, [id]), gasLimit: GAS_LIMIT[method] };
+/** estimate × 1.3, or (after an eth_call simulation) the fixed fallback if the estimate itself failed. */
+async function gasFor(fn, args, fallback) {
+  try {
+    const est = BigInt(await fn.estimateGas(...args));
+    return (est * ESTIMATE_NUM + ESTIMATE_DEN - 1n) / ESTIMATE_DEN;
+  } catch (e) {
+    if (isRevert(e)) throw e;
+    await fn.staticCall(...args);
+    return fallback;
+  }
+}
+
+/** collect(id) or foreclose(id) as a tx request, simulated first. */
+async function prepareLayby(layby, method, id) {
+  const gasLimit = await gasFor(layby[method], [id], GAS_LIMIT[method]);
+  return { to: layby.target, data: laybyIface.encodeFunctionData(method, [id]), gasLimit };
 }
 
 /**
@@ -32,8 +53,9 @@ async function prepareUserop({ entryPoint, layby, account, id, wallet, verificat
   const userOpHash = await entryPoint.getUserOpHash(op);
   op.signature = signSession(op, userOpHash, wallet);
   await entryPoint.handleOps.staticCall([op], wallet.address);
+  const gasLimit = await gasFor(entryPoint.handleOps, [[op], wallet.address], GAS_LIMIT.handleOps);
   return {
-    req: { to: entryPoint.target, data: epIface.encodeFunctionData("handleOps", [[op], wallet.address]), gasLimit: GAS_LIMIT.handleOps },
+    req: { to: entryPoint.target, data: epIface.encodeFunctionData("handleOps", [[op], wallet.address]), gasLimit },
     userOpHash,
   };
 }
@@ -65,4 +87,4 @@ function userOpOutcome(receipt, userOpHash) {
   return { ok: true };
 }
 
-module.exports = { prepareLayby, prepareUserop, sendRequest, networkGasPrice, userOpOutcome, GAS_LIMIT };
+module.exports = { prepareLayby, prepareUserop, sendRequest, networkGasPrice, userOpOutcome, gasFor, GAS_LIMIT };

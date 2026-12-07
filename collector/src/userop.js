@@ -4,7 +4,10 @@ const { ACCOUNT_ABI, LAYBY_ABI } = require("./abi.js");
 
 // Fixed gas limits. Verification is configurable, but the collector only ever pays for accounts
 // that already exist (a UserOp with initCode would need ~3M and is never sent).
-const GAS = { verification: 300_000n, call: 200_000n, preVerification: 60_000n };
+// call: execute(payNext) measured at 160,762 on an Aevum fork with the real tUSD8 for the final
+// instalment (payoff: three token transfers + the NFT), × 1.5 → 245,000 (test/fork.gas.test.js).
+// An out-of-gas there would use up the session's last use, so this must never be tight.
+const GAS = { verification: 300_000n, call: 245_000n, preVerification: 60_000n };
 // LaybyAccount refuses session-key ops above these (contracts/aa/LaybyAccount.sol).
 const SESSION_CAPS = { verification: 500_000n, call: 500_000n, preVerification: 100_000n };
 const DEFAULT_SESSION_MAX_FEE = 10_000_000_000n; // 10 gwei, the account's default sessionMaxFeePerGas

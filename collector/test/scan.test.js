@@ -22,21 +22,21 @@ function fakeLayby(events, latest) {
   };
 }
 
-test("loadPlans reads PlanStarted in 90-block chunks and resumes from the cursor minus a 5-block reorg margin", async () => {
+test("loadPlans reads PlanStarted in chunks (90 here) and resumes from the cursor minus a 5-block reorg margin", async () => {
   const statePath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "layby-")), "state.json");
   const events = [
     { blockNumber: 15, id: 1n, buyer: "0xa", mode: 0n, start: 100n },
     { blockNumber: 150, id: 2n, buyer: "0xb", mode: 1n, start: 200n },
   ];
   let layby = fakeLayby(events, 200);
-  let plans = await loadPlans(null, layby, 10, { statePath });
+  let plans = await loadPlans(null, layby, 10, { statePath, chunk: 90 });
   assert.deepEqual(layby.ranges, [[10, 99], [100, 189], [190, 200]]);
   assert.deepEqual([...plans.keys()], ["1", "2"]);
   assert.deepEqual(plans.get("2"), { buyer: "0xb", mode: 1, start: 200 });
 
   events.push({ blockNumber: 230, id: 3n, buyer: "0xc", mode: 0n, start: 300n });
   layby = fakeLayby(events, 240);
-  plans = await loadPlans(null, layby, 10, { statePath });
+  plans = await loadPlans(null, layby, 10, { statePath, chunk: 90 });
   assert.deepEqual(layby.ranges, [[196, 240]]);
   assert.equal(plans.size, 3);
 });
@@ -64,4 +64,15 @@ test("loadPlans starts over when the state is for another Layby", async () => {
   const plans = await loadPlans(null, layby, 0, { statePath });
   assert.equal(plans.size, 0);
   assert.deepEqual(layby.ranges, [[0, 50]]);
+});
+
+test("default chunk is 1000 blocks: the Aevum RPC's eth_getLogs limit is never exceeded", async () => {
+  const { CHUNK } = require("../src/scan.js");
+  assert.equal(CHUNK, 1000);
+  const statePath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "layby-")), "state.json");
+  const layby = fakeLayby([{ blockNumber: 2500, id: 1n, buyer: "0xa", mode: 0n, start: 1n }], 3100);
+  const plans = await loadPlans(null, layby, 0, { statePath });
+  assert.deepEqual(layby.ranges, [[0, 999], [1000, 1999], [2000, 2999], [3000, 3100]]);
+  for (const [a, b] of layby.ranges) assert.ok(b - a + 1 <= 1000);
+  assert.ok(plans.has("1"));
 });

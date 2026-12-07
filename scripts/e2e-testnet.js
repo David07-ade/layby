@@ -33,21 +33,22 @@ const hre = require("hardhat");
 const { ethers, network } = hre;
 const sign = require("../site/lib/sign.js");
 const { deploy } = require("./deploy.js");
+const { createChainClock } = require("../collector/src/clock.js");
+const { gasFor, GAS_LIMIT } = require("../collector/src/act.js");
+const { CLOSE_MARGIN_S } = require("../collector/src/decide.js");
 
 const ROOT = path.join(__dirname, "..");
 const ENV = path.join(ROOT, ".env");
 const EXPLORER = "https://explorer-test.qday.info";
 const Status = ["None", "Listed", "Active", "PaidOff", "Foreclosed", "Cancelled", "Delisted"];
 
-// 120s windows: Aevum blocks can be slow / on demand, so a 60s window could open and close unseen.
+// 2-minute instalments with a 2-minute grace, like the site's demo presets. Aevum makes a block
+// about every second, so every window is seen many times over.
 const PLAN = { price: 20_000000n, downBps: 2500, count: 3, interval: 120, grace: 120, restockBps: 1000 };
 const BUYER_GAS = ethers.parseEther("0.2");
 const ACCOUNT_GAS = ethers.parseEther("0.5"); // the smart account pays its own UserOp gas
 const ACCOUNT_TIMEOUT_S = 1800n; // give up on the account run this long after the last window
 const POLL_MS = 3000;
-const STALE_AFTER_S = 10n; // live: no block this long past a target means the chain is idle; send anyway
-const GAS = { collect: 300_000n, foreclose: 400_000n };
-const wallClock = () => BigInt(Math.floor(Date.now() / 1000));
 const reason = (e) => (e.shortMessage || e.message).split("\n")[0];
 
 // ---------------------------------------------------------------- helpers
@@ -87,21 +88,27 @@ async function main() {
   async function now() {
     return BigInt((await ethers.provider.getBlock("latest")).timestamp);
   }
-  // Wait until the latest block's timestamp is >= t (local: time-travel).
-  // Live: polls the latest block. If blocks are on demand and none has appeared by wall clock
-  // t + STALE_AFTER_S, returns "stale": a tx sent now will itself be mined after t.
+  // Chain time. Live: the local clock minus its measured skew to the latest block (never the
+  // local clock alone: this machine was measured ~68 s fast). Local Hardhat: the latest block.
+  const clock = createChainClock(ethers.provider, {
+    onSync: ({ skew, warn }) => console.log(`  clock skew (local − chain): ${skew} s${warn ? "  WARNING: local clock is off by more than 30 s; using chain time" : ""}`),
+  });
+  async function chainNow() {
+    if (local) return now();
+    return BigInt(await clock.now());
+  }
+  // Wait until the latest block's timestamp is >= t (local: time-travel). Blocks come ~1 s apart.
   async function waitUntil(t) {
     if (local) {
       const n = await now();
       if (n < t) await network.provider.send("evm_increaseTime", [Number(t - n)]);
       await network.provider.send("evm_mine");
-      return "block";
+      return;
     }
     let lastLog = 0;
     for (;;) {
       const b = await now();
-      if (b >= t) return "block";
-      if (wallClock() >= t + STALE_AFTER_S) return "stale";
+      if (b >= t) return;
       if (Date.now() - lastLog > 30000) {
         console.log(`  waiting: latest block ${b}, target ${t}`);
         lastLog = Date.now();
@@ -109,13 +116,7 @@ async function main() {
       await sleep(POLL_MS);
     }
   }
-  // Best-known chain time: the latest block, or the wall clock if the chain is idle.
-  async function chainNow() {
-    const b = await now();
-    if (local) return b;
-    const w = wallClock();
-    return b > w ? b : w;
-  }
+  if (!local) await clock.sync();
 
   // ------------------------------------------------------------ accounts
   let merchant, collector, d;
@@ -189,9 +190,8 @@ async function main() {
   }
 
   // ------------------------------------------------------------ checkout
-  // Wall clock ≈ the timestamp the checkout tx will be mined at (the latest block may be stale).
-  // Locally the chain can run a few seconds ahead of the wall clock; that is within the 300s slack.
-  const start = wallClock();
+  // Chain time ≈ the timestamp the checkout tx will be mined at.
+  const start = await chainNow();
   const sigs = await sign.signAuths(ethers, {
     token: token.connect(buyer), buyer, layby, id, start,
     onProgress: (i, n) => console.log(`  signing authorisation ${i} of ${n}`),
@@ -210,18 +210,18 @@ async function main() {
 
     let paid = false;
     while (!paid) {
-      const how = await waitUntil(nd.validAfter + 1n);
+      await waitUntil(nd.validAfter + 1n);
+      if ((await chainNow()) >= nd.validBefore - BigInt(CLOSE_MARGIN_S)) {
+        step(`Collect instalment ${nd.k} not sent: its window is about to close`);
+        break;
+      }
       try {
-        if (how === "stale" && (await now()) <= nd.validAfter) {
-          // a simulation would run on the stale latest block and say NotDue; the tx itself mines now
-          await send(`${label} [sent on an idle chain]`, c.collect(id, { gasLimit: GAS.collect }));
-        } else {
-          await c.collect.staticCall(id);
-          await send(label, c.collect(id));
-        }
+        // estimateGas simulates (a revert costs nothing); limit = estimate × 1.3
+        const gasLimit = await gasFor(c.collect, [id], GAS_LIMIT.collect);
+        await send(label, c.collect(id, { gasLimit }));
         paid = true;
       } catch (e) {
-        if ((await chainNow()) + 1n >= nd.validBefore) {
+        if ((await chainNow()) + BigInt(CLOSE_MARGIN_S) >= nd.validBefore) {
           step(`Collect instalment ${nd.k} failed (${reason(e)}); its window closed`);
           break;
         }
@@ -236,11 +236,9 @@ async function main() {
     }
     if (!paid) {
       if (MODE !== "foreclose") throw new Error(`Instalment ${nd.k} could not be collected in auth mode`);
-      const how = await waitUntil(nd.validBefore);
+      await waitUntil(nd.validBefore); // the latest block is at or past validBefore: foreclose is valid
       const fLabel = `Foreclose plan ${id} (instalment ${nd.k} unpaid after grace)`;
-      const rc = how === "stale" && (await now()) < nd.validBefore
-        ? await send(`${fLabel} [sent on an idle chain]`, c.foreclose(id, { gasLimit: GAS.foreclose }))
-        : await send(fLabel, c.foreclose(id));
+      const rc = await send(fLabel, c.foreclose(id, { gasLimit: await gasFor(c.foreclose, [id], GAS_LIMIT.foreclose) }));
       const ev = rc.logs.map((l) => { try { return layby.interface.parseLog(l); } catch { return null; } })
         .find((e) => e && e.name === "Foreclosed");
       step(`Refund to buyer: ${fmt(ev.args.refund)}; restock fee to merchant: ${fmt(ev.args.restock)}`);
@@ -309,21 +307,24 @@ async function runAccountMode(c) {
   const bal = await token.balanceOf(accAddr);
   if (bal < PLAN.price) await send(`Fund account with ${fmt(PLAN.price - bal)}`, token.transfer(accAddr, PLAN.price - bal));
 
-  const start = wallClock();
+  const start = await chainNow();
+  // Same session as the site's checkout: from the first instalment's window to the last one's end.
   const session = {
     target: d.layby,
     selector: layby.interface.getFunction("payNext").selector,
     planId: id,
-    validAfter: 0,
+    validAfter: Number(start) + PLAN.interval,
     validUntil: Number(start) + PLAN.count * PLAN.interval + PLAN.grace,
     usesLeft: PLAN.count,
   };
+  // Approve on top of any allowance the account already has (other plans still need it).
+  const allowance = await token.allowance(accAddr, d.layby);
   await send(
-    `Account batch: approve Layby for ${fmt(PLAN.price)}, checkout (down payment ${fmt(amounts[0])}), session key for the collector (payNext on plan ${id}, ${PLAN.count} uses)`,
+    `Account batch: approve Layby for ${fmt(PLAN.price)} more, checkout (down payment ${fmt(amounts[0])}), session key for the collector (payNext on plan ${id}, ${PLAN.count} uses)`,
     account.executeBatch(
       [d.token, d.layby, accAddr],
       [
-        token.interface.encodeFunctionData("approve", [d.layby, PLAN.price]),
+        token.interface.encodeFunctionData("approve", [d.layby, allowance + PLAN.price]),
         layby.interface.encodeFunctionData("checkout", [id, start]),
         account.interface.encodeFunctionData("addSession", [collector.address, session]),
       ],

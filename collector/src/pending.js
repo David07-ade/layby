@@ -49,13 +49,27 @@ function replacedEntry(entry, { hash, gasPrice, nowMs }) {
   return { ...entry, hash, hashes: [...entry.hashes, hash], sentAt: nowMs, gasPrice: String(gasPrice), replaced: (entry.replaced || 0) + 1 };
 }
 
-/** Explicit nonce management: sync once from the 'pending' count, then increment locally. */
+/** Highest nonce among persisted pending entries + 1 (0 if none). */
+function nextAfterPending(pending) {
+  let n = 0;
+  for (const e of Object.values(pending || {})) if (e && Number.isFinite(Number(e.nonce))) n = Math.max(n, Number(e.nonce) + 1);
+  return n;
+}
+
+/**
+ * Explicit nonce management: sync once from max(the node's 'pending' count, highest persisted
+ * pending nonce + 1), then increment locally. The second term covers a restart while our own
+ * txs are still unknown to the node (e.g. it dropped them from its pool).
+ */
 class NonceTracker {
   constructor() {
     this.next = null;
   }
-  async take(provider, address) {
-    if (this.next === null) this.next = Number(await provider.getTransactionCount(address, "pending"));
+  async take(provider, address, pending) {
+    if (this.next === null) {
+      const fromNode = Number(await provider.getTransactionCount(address, "pending"));
+      this.next = Math.max(fromNode, nextAfterPending(pending));
+    }
     return this.next++;
   }
   /** After a send fails, the local count may be wrong: resync from the chain next time. */
@@ -64,4 +78,4 @@ class NonceTracker {
   }
 }
 
-module.exports = { pendingAction, bumpGasPrice, newEntry, replacedEntry, NonceTracker, REPLACE_AFTER_MS };
+module.exports = { pendingAction, bumpGasPrice, newEntry, replacedEntry, NonceTracker, nextAfterPending, REPLACE_AFTER_MS };

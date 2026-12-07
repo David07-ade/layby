@@ -42,11 +42,8 @@ function ctxFor(env, extra = {}) {
     deployBlock: env.fromBlock,
     statePath,
     log: (l) => lines.push(l),
-    // block time only: no idle-chain shortcuts on Hardhat
-    now: async (p) => {
-      const t = (await p.getBlock("latest")).timestamp;
-      return { block: t, wall: t };
-    },
+    // chain time = latest block timestamp (Hardhat's own clock is not the chain's)
+    now: async (p) => (await p.getBlock("latest")).timestamp,
     ...extra,
   });
   return { ctx, lines };
@@ -109,21 +106,39 @@ describe("collector: Auth mode on Hardhat", function () {
     expect(await layby.status(1)).to.equal(Status.Foreclosed);
   });
 
-  it("idle chain: sends collect without a simulation once the wall clock is past the window", async () => {
+  it("acts on chain time only: no collect inside the closing margin, foreclose at validBefore", async () => {
     const env = await setup();
     const { buyer, token, layby } = env;
     await token.mint(buyer.address, P.price);
     const start = BigInt(await time.latest()) + 1n;
     await layby.connect(buyer).checkoutWithAuths(1, start, await signAuths(token, buyer, layby, 1, start));
     const nd = await layby.nextDue(1);
-    // latest block stays before validAfter; the next mined block will be past it
-    await time.setNextBlockTimestamp(nd.validAfter + 5n);
-    const latest = await time.latest();
-    const { ctx } = ctxFor(env, { now: async () => ({ block: latest, wall: Number(nd.validAfter) + 10 }) });
+    // a local clock far ahead of the chain changes nothing: the context only sees chain time
+    const { ctx, lines } = ctxFor(env);
+    await time.increaseTo(nd.validBefore - 3n); // inside CLOSE_MARGIN_S
+    let [r] = await tick(ctx);
+    expect(r).to.deep.include({ type: "wait", at: Number(nd.validBefore) });
+    expect(lines).to.deep.equal([]); // nothing sent
+    await time.increaseTo(nd.validBefore);
+    [r] = await tick(ctx);
+    expect(r.type).to.equal("foreclose");
+    expect(await layby.status(1)).to.equal(Status.Foreclosed);
+  });
+
+  it("uses estimateGas × 1.3 for the gas limit", async () => {
+    const env = await setup();
+    const { buyer, token, layby } = env;
+    await token.mint(buyer.address, P.price);
+    const start = BigInt(await time.latest()) + 1n;
+    await layby.connect(buyer).checkoutWithAuths(1, start, await signAuths(token, buyer, layby, 1, start));
+    const nd = await layby.nextDue(1);
+    await time.increaseTo(nd.validAfter + 1n);
+    const { ctx } = ctxFor(env);
     const [r] = await tick(ctx);
-    expect(r.type).to.equal("collect");
-    expect(r.tx).to.match(/^0x/);
-    expect((await layby.plan(1)).paidCount).to.equal(1n);
+    const tx = await ethers.provider.getTransaction(r.tx);
+    const rc = await tx.wait();
+    expect(tx.gasLimit > rc.gasUsed).to.equal(true);
+    expect(tx.gasLimit < 305_000n).to.equal(true); // the estimate, not the fixed fallback
   });
 });
 
@@ -182,6 +197,40 @@ describeFork("collector: Pull mode with a LaybyAccount session (Aevum fork, real
     // the collector's key only paid gas (and was refunded by the account as beneficiary)
     const gasAfter = await ethers.provider.getBalance(wallet.address);
     expect(gasBefore - gasAfter < ethers.parseEther("0.1")).to.equal(true);
+  });
+
+  it("two plans on one account, one collector key: pays both to PaidOff", async () => {
+    const env = await setup();
+    const { owner, merchant, token, nft, layby, laybyAddr, wallet } = env;
+    await nft.mint(merchant.address, "ipfs://pass2");
+    await layby.connect(merchant).list(await nft.getAddress(), 2, P.price, P.downBps, P.count, P.interval, P.grace, P.restockBps);
+    const { account, accAddr } = await accountPlan(env); // plan 1 (approve price, checkout, session for plan 1)
+    await token.mint(accAddr, P.price);
+    const tokenAddr = await token.getAddress();
+    const allowance = await token.allowance(accAddr, laybyAddr);
+    const start = BigInt(await time.latest()) + 1n;
+    await account.connect(owner).executeBatch(
+      [tokenAddr, laybyAddr, accAddr],
+      [
+        token.interface.encodeFunctionData("approve", [laybyAddr, allowance + P.price]), // never shrink plan 1's allowance
+        layby.interface.encodeFunctionData("checkout", [2, start]),
+        account.interface.encodeFunctionData("addSession", [wallet.address, {
+          target: laybyAddr, selector: layby.interface.getFunction("payNext").selector, planId: 2n,
+          validAfter: 0, validUntil: Number(start) + P.count * P.interval + P.grace, usesLeft: P.count,
+        }]),
+      ],
+    );
+    const { ctx, lines } = ctxFor(env);
+    for (let k = 1; k <= P.count; k++) {
+      const nd2 = await layby.nextDue(2);
+      await time.increaseTo(nd2.validAfter + 1n); // plan 2 started later, so plan 1 is due too
+      for (let i = 0; i < 3 && ((await layby.plan(1)).paidCount < BigInt(k) || (await layby.plan(2)).paidCount < BigInt(k)); i++) {
+        await tick(ctx);
+      }
+    }
+    await tick(ctx);
+    expect(await layby.status(1), JSON.stringify(lines)).to.equal(Status.PaidOff);
+    expect(await layby.status(2), JSON.stringify(lines)).to.equal(Status.PaidOff);
   });
 
   it("an account without a session for the collector is left alone, then foreclosed", async () => {
