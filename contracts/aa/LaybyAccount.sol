@@ -21,13 +21,22 @@ contract LaybyAccount {
 
     uint256 internal constant SIG_VALIDATION_FAILED = 1;
 
+    /// @notice Gas caps for session-key ops, so a leaked key can't burn the account's deposit on gas.
+    uint256 public constant SESSION_MAX_VERIFICATION_GAS = 500_000;
+    uint256 public constant SESSION_MAX_CALL_GAS = 500_000;
+    uint256 public constant SESSION_MAX_PRE_VERIFICATION_GAS = 100_000;
+
     address public immutable entryPoint;
     address public immutable owner;
+
+    /// @notice Highest maxFeePerGas a session-key op may set (default 10 gwei; Aevum runs ~1 gwei).
+    uint256 public sessionMaxFeePerGas = 10 gwei;
 
     mapping(address => Session) private _sessions;
 
     event SessionAdded(address indexed key, uint256 planId, uint48 validUntil, uint16 uses);
     event SessionRevoked(address indexed key);
+    event SessionMaxFeePerGasSet(uint256 maxFeePerGas);
 
     error NotAllowed();
     error BadSession();
@@ -80,9 +89,17 @@ contract LaybyAccount {
     // ---------------------------------------------------------------- sessions
 
     function addSession(address key, Session calldata s) external onlyOwnerOrSelf {
-        if (key == address(0) || s.target == address(0)) revert BadSession();
+        if (
+            key == address(0) || s.target == address(0) || s.target == address(this) || s.target == entryPoint
+                || s.usesLeft == 0 || (s.validUntil != 0 && s.validUntil <= s.validAfter)
+        ) revert BadSession();
         _sessions[key] = s;
         emit SessionAdded(key, s.planId, s.validUntil, s.usesLeft);
+    }
+
+    function setSessionMaxFeePerGas(uint256 maxFeePerGas) external onlyOwnerOrSelf {
+        sessionMaxFeePerGas = maxFeePerGas;
+        emit SessionMaxFeePerGasSet(maxFeePerGas);
     }
 
     function revokeSession(address key) external onlyOwnerOrSelf {
@@ -125,10 +142,21 @@ contract LaybyAccount {
 
         Session storage s = _sessions[key];
         if (s.usesLeft == 0) return SIG_VALIDATION_FAILED;
+        if (!_gasAllowed(op)) return SIG_VALIDATION_FAILED;
         if (!_callAllowed(op.callData, s.target, s.selector, s.planId)) return SIG_VALIDATION_FAILED;
 
         s.usesLeft -= 1;
         return _packValidationData(false, s.validUntil, s.validAfter);
+    }
+
+    /// @dev Session ops: no paymaster, gas limits and fee capped (v0.7 packing: hi 128 | lo 128).
+    function _gasAllowed(PackedUserOperation calldata op) private view returns (bool) {
+        if (op.paymasterAndData.length != 0) return false;
+        uint256 limits = uint256(op.accountGasLimits);
+        if (limits >> 128 > SESSION_MAX_VERIFICATION_GAS) return false; // verificationGasLimit
+        if (uint128(limits) > SESSION_MAX_CALL_GAS) return false; // callGasLimit
+        if (op.preVerificationGas > SESSION_MAX_PRE_VERIFICATION_GAS) return false;
+        return uint128(uint256(op.gasFees)) <= sessionMaxFeePerGas; // maxFeePerGas (low half)
     }
 
     /// @dev Accepts only `execute(target, 0, data)` where data = selector ++ planId ++ ...
