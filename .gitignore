@@ -4,3 +4,5 @@ artifacts/
 cache/
 .env
 collector/.state.json
+deployments/hardhat.json
+deployments/local/
