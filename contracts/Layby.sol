@@ -1,0 +1,303 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+import {IERC721} from "@openzeppelin/contracts/token/ERC721/IERC721.sol";
+import {IERC721Receiver} from "@openzeppelin/contracts/token/ERC721/IERC721Receiver.sol";
+import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
+import {IERC3009} from "./interfaces/IERC3009.sol";
+
+/// @title Layby
+/// @notice Pay-in-N instalment plans for NFTs, paid in an EIP-3009 stablecoin (tUSD8).
+///         The item and every payment stay in escrow here until the plan settles.
+///         The plan id is the listing id: one item, at most one plan.
+contract Layby is ReentrancyGuard, IERC721Receiver {
+    using SafeERC20 for IERC3009;
+
+    enum Status { None, Listed, Active, PaidOff, Foreclosed, Cancelled, Delisted }
+    enum Mode { Auth, Pull }
+
+    struct Listing {
+        address merchant;
+        address nft;
+        uint256 tokenId;
+        uint128 price;
+        uint16 downBps;
+        uint8 count;
+        uint32 interval;
+        uint32 grace;
+        uint16 restockBps;
+    }
+
+    struct Plan {
+        address buyer;
+        Mode mode;
+        Status status; // single source of truth for an id's status, Listed included
+        uint64 start;
+        uint8 paidCount; // instalments 1..count paid so far (the down payment is k = 0)
+        uint128 paid; // total tUSD8 paid in, down payment included
+    }
+
+    struct Sig {
+        uint8 v;
+        bytes32 r;
+        bytes32 s;
+    }
+
+    error NotDue();
+    error WindowClosed();
+    error WrongStatus();
+    error BadSignature();
+    error BadPlan();
+    error NotBuyer();
+    error NotMerchant();
+
+    event Listed(uint256 indexed id, address indexed merchant, address nft, uint256 tokenId, uint128 price);
+    event Delisted(uint256 indexed id);
+    event PlanStarted(uint256 indexed id, address indexed buyer, Mode mode, uint64 start);
+    event Paid(uint256 indexed id, uint8 k, uint128 amount, address by);
+    event PaidOff(uint256 indexed id);
+
+    uint16 public constant MAX_FEE_BPS = 300;
+    uint16 public constant MAX_RESTOCK_BPS = 2000;
+    uint8 public constant MAX_COUNT = 12;
+    uint32 public constant MIN_INTERVAL = 60;
+    uint32 public constant DOWN_WINDOW = 3600;
+    uint256 public constant START_SLACK = 300;
+
+    bytes32 public constant RECEIVE_WITH_AUTHORIZATION_TYPEHASH = keccak256(
+        "ReceiveWithAuthorization(address from,address to,uint256 value,uint256 validAfter,uint256 validBefore,bytes32 nonce)"
+    );
+
+    IERC3009 public immutable token;
+    address public immutable feeRecipient;
+    uint16 public immutable feeBps;
+
+    uint256 private _listingCount;
+    mapping(uint256 => Listing) private _listings;
+    mapping(uint256 => Plan) private _plans;
+    /// Stored authorisations for instalments 1..count (Mode.Auth).
+    mapping(uint256 => mapping(uint8 => Sig)) private _sigs;
+
+    constructor(address token_, address feeRecipient_, uint16 feeBps_) {
+        if (token_ == address(0) || feeRecipient_ == address(0) || feeBps_ > MAX_FEE_BPS) revert BadPlan();
+        token = IERC3009(token_);
+        feeRecipient = feeRecipient_;
+        feeBps = feeBps_;
+    }
+
+    // ------------------------------------------------------------------ listings
+
+    /// @notice List an NFT for instalment sale. Ids start at 1; the NFT moves into escrow now.
+    function list(
+        address nft,
+        uint256 tokenId,
+        uint128 price,
+        uint16 downBps,
+        uint8 count,
+        uint32 interval,
+        uint32 grace,
+        uint16 restockBps
+    ) external nonReentrant returns (uint256 id) {
+        if (
+            nft == address(0) || price == 0 || count == 0 || count > MAX_COUNT || interval < MIN_INTERVAL
+                || grace == 0 || grace > interval || downBps > 10000 || restockBps > MAX_RESTOCK_BPS
+        ) revert BadPlan();
+
+        id = ++_listingCount;
+        _listings[id] = Listing({
+            merchant: msg.sender,
+            nft: nft,
+            tokenId: tokenId,
+            price: price,
+            downBps: downBps,
+            count: count,
+            interval: interval,
+            grace: grace,
+            restockBps: restockBps
+        });
+        _plans[id].status = Status.Listed;
+
+        IERC721(nft).transferFrom(msg.sender, address(this), tokenId);
+        emit Listed(id, msg.sender, nft, tokenId, price);
+    }
+
+    /// @notice Merchant takes an unsold item back.
+    function delist(uint256 id) external nonReentrant {
+        Listing storage l = _listings[id];
+        if (msg.sender != l.merchant) revert NotMerchant();
+        Plan storage p = _plans[id];
+        if (p.status != Status.Listed) revert WrongStatus();
+        p.status = Status.Delisted;
+        IERC721(l.nft).transferFrom(address(this), l.merchant, l.tokenId);
+        emit Delisted(id);
+    }
+
+    // ------------------------------------------------------------------ schedule views
+
+    /// @notice k = 0 is the down payment; k in 1..count are instalments, the last takes the dust.
+    function amountOf(uint256 id, uint8 k) public view returns (uint128) {
+        Listing storage l = _listings[id];
+        if (k > l.count) revert BadPlan();
+        uint128 down = uint128((uint256(l.price) * l.downBps) / 10000);
+        if (k == 0) return down;
+        uint128 rest = l.price - down;
+        uint128 each = rest / l.count;
+        if (k == l.count) return each + (rest - each * l.count);
+        return each;
+    }
+
+    /// @notice The EIP-3009 validity window of payment k for a plan starting at `start`.
+    function windowOf(uint256 id, uint8 k, uint64 start) public view returns (uint256 validAfter, uint256 validBefore) {
+        Listing storage l = _listings[id];
+        if (k > l.count) revert BadPlan();
+        if (k == 0) return (0, uint256(start) + DOWN_WINDOW);
+        validAfter = uint256(start) + uint256(k) * l.interval;
+        validBefore = validAfter + l.grace;
+    }
+
+    /// @notice The EIP-3009 nonce of payment k: keccak256(abi.encode(chainid, this, id, k)).
+    function nonceOf(uint256 id, uint8 k) public view returns (bytes32) {
+        return keccak256(abi.encode(block.chainid, address(this), id, k));
+    }
+
+    // ------------------------------------------------------------------ checkout
+
+    /// @notice Start a plan: pays the down payment now and stores the signed instalments 1..count.
+    function checkoutWithAuths(uint256 id, uint64 start, Sig[] calldata sigs) external nonReentrant {
+        Plan storage p = _plans[id];
+        if (p.status != Status.Listed) revert WrongStatus();
+        Listing storage l = _listings[id];
+        uint8 count = l.count;
+        if (sigs.length != uint256(count) + 1) revert BadPlan();
+        if (start > block.timestamp ? start - block.timestamp > START_SLACK : block.timestamp - start > START_SLACK) {
+            revert BadPlan();
+        }
+
+        // Check every signature before storing anything.
+        bytes32 domainSeparator = token.DOMAIN_SEPARATOR();
+        for (uint8 k = 0; k <= count; k++) {
+            Sig calldata s = sigs[k];
+            if (_signer(domainSeparator, id, k, start, msg.sender, s) != msg.sender) revert BadSignature();
+        }
+
+        p.buyer = msg.sender;
+        p.mode = Mode.Auth;
+        p.status = Status.Active;
+        p.start = start;
+        for (uint8 k = 1; k <= count; k++) {
+            _sigs[id][k] = sigs[k];
+        }
+        emit PlanStarted(id, msg.sender, Mode.Auth, start);
+
+        uint128 down = _redeem(id, 0, msg.sender, start, sigs[0]);
+        p.paid = down;
+        emit Paid(id, 0, down, msg.sender);
+    }
+
+    // ------------------------------------------------------------------ collection
+
+    /// @notice Anyone may submit the next due instalment once its window is open.
+    function collect(uint256 id) external nonReentrant {
+        Plan storage p = _plans[id];
+        if (p.status != Status.Active || p.mode != Mode.Auth) revert WrongStatus();
+        uint8 k = p.paidCount + 1;
+        (uint256 validAfter, uint256 validBefore) = windowOf(id, k, p.start);
+        if (block.timestamp <= validAfter) revert NotDue();
+        if (block.timestamp >= validBefore) revert WindowClosed();
+
+        uint128 amount = _redeem(id, k, p.buyer, p.start, _sigs[id][k]);
+        delete _sigs[id][k];
+        p.paidCount = k;
+        p.paid += amount;
+        emit Paid(id, k, amount, msg.sender);
+
+        if (k == _listings[id].count) _payOff(id);
+    }
+
+    // ------------------------------------------------------------------ views
+
+    function listing(uint256 id) external view returns (Listing memory) {
+        return _listings[id];
+    }
+
+    function plan(uint256 id) external view returns (Plan memory) {
+        return _plans[id];
+    }
+
+    function listingCount() external view returns (uint256) {
+        return _listingCount;
+    }
+
+    function status(uint256 id) external view returns (Status) {
+        return _plans[id].status;
+    }
+
+    function onERC721Received(address, address, uint256, bytes calldata) external pure returns (bytes4) {
+        return IERC721Receiver.onERC721Received.selector;
+    }
+
+    // ------------------------------------------------------------------ internals
+
+    /// @dev Recovers the signer of payment k's ReceiveWithAuthorization (to = this contract).
+    ///      Returns address(0) for malformed signatures instead of reverting.
+    function _signer(bytes32 domainSeparator, uint256 id, uint8 k, uint64 start, address from, Sig calldata s)
+        internal
+        view
+        returns (address recovered)
+    {
+        (uint256 validAfter, uint256 validBefore) = windowOf(id, k, start);
+        bytes32 structHash = keccak256(
+            abi.encode(
+                RECEIVE_WITH_AUTHORIZATION_TYPEHASH,
+                from,
+                address(this),
+                uint256(amountOf(id, k)),
+                validAfter,
+                validBefore,
+                nonceOf(id, k)
+            )
+        );
+        bytes32 digest = keccak256(abi.encodePacked("\x19\x01", domainSeparator, structHash));
+        (recovered,,) = ECDSA.tryRecover(digest, s.v, s.r, s.s);
+    }
+
+    /// @dev Pulls payment k from `from` into escrow with its stored/passed authorisation.
+    function _redeem(uint256 id, uint8 k, address from, uint64 start, Sig memory s) internal returns (uint128 amount) {
+        amount = amountOf(id, k);
+        (uint256 validAfter, uint256 validBefore) = windowOf(id, k, start);
+        token.receiveWithAuthorization(
+            from, address(this), amount, validAfter, validBefore, nonceOf(id, k), s.v, s.r, s.s
+        );
+    }
+
+    /// @dev Plan fully paid: merchant gets price - fee, feeRecipient the fee, buyer the NFT.
+    function _payOff(uint256 id) internal {
+        Listing storage l = _listings[id];
+        uint256 fee = (uint256(l.price) * feeBps) / 10000;
+        _settle(id, Status.PaidOff, _plans[id].buyer, uint256(l.price) - fee, fee, 0);
+        emit PaidOff(id);
+    }
+
+    /// @dev Ends a plan in one step: sets the final status, sends the NFT to `nftTo`, and pays
+    ///      `toMerchant` / `toFee` / `toBuyer` out of escrow. Shared by payoff and (Task 3)
+    ///      foreclose / cancel. State is written before any external call.
+    function _settle(uint256 id, Status outcome, address nftTo, uint256 toMerchant, uint256 toFee, uint256 toBuyer)
+        internal
+    {
+        Listing storage l = _listings[id];
+        Plan storage p = _plans[id];
+        p.status = outcome;
+        _payout(l.merchant, toMerchant);
+        _payout(feeRecipient, toFee);
+        _payout(p.buyer, toBuyer);
+        // transferFrom (not safeTransferFrom) so a recipient without a receiver hook cannot block settlement.
+        IERC721(l.nft).transferFrom(address(this), nftTo, l.tokenId);
+    }
+
+    /// @dev Sends tUSD8 out of escrow; zero amounts are skipped.
+    function _payout(address to, uint256 amount) internal {
+        if (amount != 0) token.safeTransfer(to, amount);
+    }
+}
