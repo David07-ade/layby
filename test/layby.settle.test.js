@@ -209,6 +209,30 @@ describe("Layby: pull mode, catch-up payments, foreclose and cancel", () => {
     expect(await token.balanceOf(buyer.address)).to.equal(START_BAL - 100_000n);
   });
 
+  it("checkout reverts when the first instalment would already be due", async () => {
+    const id = await list({ interval: 60, grace: 60 });
+    await token.connect(buyer).approve(laybyAddr, ethers.MaxUint256);
+    const T = (await now()) + 10n;
+    const start = T - 120n; // within the 300s slack, but start + interval < now
+    const sigs = await signAuths(token, buyer, layby, id, start);
+    await time.setNextBlockTimestamp(T);
+    await expect(layby.connect(buyer).checkoutWithAuths(id, start, sigs)).to.be.revertedWithCustomError(layby, "BadPlan");
+    await time.setNextBlockTimestamp(T + 1n);
+    await expect(layby.connect(buyer).checkout(id, start)).to.be.revertedWithCustomError(layby, "BadPlan");
+    // exactly at the boundary (start + interval == now) is also rejected
+    await time.setNextBlockTimestamp(T + 2n);
+    await expect(layby.connect(buyer).checkout(id, T + 2n - 60n)).to.be.revertedWithCustomError(layby, "BadPlan");
+    // one second later start is fine
+    await time.setNextBlockTimestamp(T + 3n);
+    await layby.connect(buyer).checkout(id, T + 3n - 59n);
+    expect(await layby.status(id)).to.equal(Status.Active);
+  });
+
+  it("owner cannot renounce ownership", async () => {
+    await expect(layby.renounceOwnership()).to.be.revertedWithCustomError(layby, "CannotRenounce");
+    expect(await layby.owner()).to.not.equal(ethers.ZeroAddress);
+  });
+
   it("no function works on a settled plan", async () => {
     const ids = [];
     // 1: paid off

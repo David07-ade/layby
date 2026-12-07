@@ -54,6 +54,7 @@ contract Layby is ReentrancyGuard, Ownable, IERC721Receiver {
     error NotBuyer();
     error NotMerchant();
     error NftNotAllowed();
+    error CannotRenounce();
 
     event NftAllowed(address indexed nft, bool allowed);
     event Listed(uint256 indexed id, address indexed merchant, address nft, uint256 tokenId, uint128 price);
@@ -93,6 +94,11 @@ contract Layby is ReentrancyGuard, Ownable, IERC721Receiver {
         token = IERC3009(token_);
         feeRecipient = feeRecipient_;
         feeBps = feeBps_;
+    }
+
+    /// @notice Disabled: without an owner the NFT allowlist could never change again.
+    function renounceOwnership() public view override onlyOwner {
+        revert CannotRenounce();
     }
 
     // ------------------------------------------------------------------ listings
@@ -187,7 +193,7 @@ contract Layby is ReentrancyGuard, Ownable, IERC721Receiver {
         Listing storage l = _listings[id];
         uint8 count = l.count;
         if (sigs.length != uint256(count) + 1) revert BadPlan();
-        _checkStart(start);
+        _checkStart(id, start);
 
         // Check every signature before storing anything.
         bytes32 domainSeparator = token.DOMAIN_SEPARATOR();
@@ -209,7 +215,7 @@ contract Layby is ReentrancyGuard, Ownable, IERC721Receiver {
     ///         plain ERC-20 allowance. The buyer is msg.sender, so smart accounts work too.
     function checkout(uint256 id, uint64 start) external nonReentrant {
         if (_plans[id].status != Status.Listed) revert WrongStatus();
-        _checkStart(start);
+        _checkStart(id, start);
         _startPlan(id, Mode.Pull, start);
         uint128 down = amountOf(id, 0);
         _pull(msg.sender, down);
@@ -315,10 +321,13 @@ contract Layby is ReentrancyGuard, Ownable, IERC721Receiver {
 
     // ------------------------------------------------------------------ internals
 
-    function _checkStart(uint64 start) internal view {
+    /// @dev start must be within ±START_SLACK of now, and the plan must not begin with
+    ///      instalment 1 already due (T3 review I1).
+    function _checkStart(uint256 id, uint64 start) internal view {
         if (start > block.timestamp ? start - block.timestamp > START_SLACK : block.timestamp - start > START_SLACK) {
             revert BadPlan();
         }
+        if (uint256(start) + _listings[id].interval <= block.timestamp) revert BadPlan();
     }
 
     function _startPlan(uint256 id, Mode mode, uint64 start) internal {
