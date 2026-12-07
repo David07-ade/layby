@@ -19,6 +19,7 @@
     BadPlan: { sel: "0x2171b80b", text: "Those plan settings aren't allowed. Check the number of payments, interval and grace period." },
     NotBuyer: { sel: "0x472e017e", text: "Only the buyer on this plan can do that." },
     NotMerchant: { sel: "0x3b6405f4", text: "Only the seller of this item can do that." },
+    NftNotAllowed: { sel: "0x0a3e7057", text: "Layby doesn't accept items from that collection yet." },
     ERC20InsufficientBalance: { sel: "0xe450d38c", low: true },
     ERC20InsufficientAllowance: { sel: "0xfb8f41b2", text: "The payment wasn't approved for the full amount. Approve it and try again." },
   };
@@ -86,6 +87,7 @@
 
   /// friendly(err, { deadline }) → one plain sentence or two.
   function friendly(err, ctx) {
+    if (err && err.plain === true && typeof err.message === "string") return err.message;
     const text = textsOf(err);
     if (isRejected(err, text)) return REJECTED;
     if (walk(err, (e) => (e && e.code === "INSUFFICIENT_FUNDS" ? true : undefined), 0)) return GAS;
@@ -103,5 +105,8 @@
     return `Something went wrong. Nothing was charged. (code ${codeOf(err)})`;
   }
 
-  return { friendly, codeOf };
+  /// An Error whose message is already plain language for the user; friendly() shows it as is.
+  function plain(message) { return Object.assign(new Error(message), { plain: true }); }
+
+  return { friendly, codeOf, plain };
 });

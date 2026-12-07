@@ -51,6 +51,7 @@ test("other contract errors are plain sentences", () => {
   assert.equal(friendly(revertNamed("BadPlan")), "Those plan settings aren't allowed. Check the number of payments, interval and grace period.");
   assert.equal(friendly(revertNamed("NotBuyer")), "Only the buyer on this plan can do that.");
   assert.equal(friendly(revertNamed("NotMerchant")), "Only the seller of this item can do that.");
+  assert.equal(friendly(revertData("0x0a3e7057")), "Layby doesn't accept items from that collection yet.");
 });
 
 test("token authorisation already used or cancelled", () => {
@@ -76,6 +77,11 @@ test("codeOf prefers the revert selector, then the ethers code", () => {
   assert.equal(codeOf({ code: "NETWORK_ERROR" }), "NETWORK_ERROR");
   assert.equal(codeOf(revertData("0x12345678aa")), "0x12345678");
   assert.equal(codeOf(null), "E0");
+});
+
+test("our own plain-language errors pass through unchanged", () => {
+  const { plain } = require("../../site/lib/errors.js");
+  assert.equal(friendly(plain("Give the item a name.")), "Give the item a name.");
 });
 
 test("null and strings do not throw", () => {
