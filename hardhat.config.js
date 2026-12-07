@@ -9,7 +9,14 @@ const networks = {
   aevum: { url: "https://rpc-test.qday.info", chainId: 44005, accounts },
 };
 if (process.env.FORK === "1") {
-  networks.hardhat = { chainId: 44005, forking: { url: "https://rpc-test.qday.info" } };
+  // Hardhat 2.20.1 can't read Aevum block headers directly (withdrawalsRoot without withdrawals),
+  // so forks go through scripts/fork-proxy.js by default. `npm run test:fork` starts it.
+  networks.hardhat = {
+    chainId: 44005,
+    hardfork: "shanghai",
+    forking: { url: process.env.FORK_URL || "http://127.0.0.1:8547" },
+    chains: { 44005: { hardforkHistory: { shanghai: 0 } } },
+  };
 }
 
 /** @type import('hardhat/config').HardhatUserConfig */
