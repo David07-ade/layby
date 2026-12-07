@@ -7,7 +7,8 @@
     "test": "hardhat test",
     "test:collector": "node --test \"collector/test/*.test.js\"",
     "test:site": "node --test \"tests/site/*.test.js\"",
-    "test:fork": "node scripts/test-fork.js"
+    "test:fork": "node scripts/test-fork.js",
+    "collector": "node collector/src/index.js"
   },
   "devDependencies": {
     "@nomicfoundation/hardhat-chai-matchers": "2.0.9",

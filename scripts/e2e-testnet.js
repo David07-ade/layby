@@ -4,6 +4,12 @@
 //   --mode auth       collect every instalment until PaidOff; NFT ends with the buyer.
 //   --mode foreclose  buyer only holds the down payment + 1 instalment, so instalment 2 fails,
 //                     and the plan is foreclosed after its grace ends (refund / restock recorded).
+//   --mode account    buyer is a LaybyAccount (ERC-4337) made through LaybyAccountFactory. In one
+//                     executeBatch it approves Layby, checks out in pull mode and gives the collector
+//                     a session key for payNext on this plan; the collector agent (collector/src)
+//                     then pays each instalment with a session-key UserOp until PaidOff.
+//                     Requires `accountFactory` (LaybyAccountFactory) in deployments/<network>.json
+//                     and the real EntryPoint v0.7, so it runs on Aevum only (not on plain Hardhat).
 //
 // Live:   node scripts/e2e-testnet.js --mode auth --network aevum
 //         (or: MODE=auth npx hardhat run scripts/e2e-testnet.js --network aevum)
@@ -20,7 +26,7 @@ function arg(name) {
   return i > 0 ? process.argv[i + 1] : undefined;
 }
 const MODE = (arg("mode") || process.env.MODE || "auth").toLowerCase();
-if (!["auth", "foreclose"].includes(MODE)) throw new Error(`Unknown mode "${MODE}" (use auth or foreclose)`);
+if (!["auth", "foreclose", "account"].includes(MODE)) throw new Error(`Unknown mode "${MODE}" (use auth, foreclose or account)`);
 if (arg("network") && !process.env.HARDHAT_NETWORK) process.env.HARDHAT_NETWORK = arg("network");
 
 const hre = require("hardhat");
@@ -36,6 +42,8 @@ const Status = ["None", "Listed", "Active", "PaidOff", "Foreclosed", "Cancelled"
 // 120s windows: Aevum blocks can be slow / on demand, so a 60s window could open and close unseen.
 const PLAN = { price: 20_000000n, downBps: 2500, count: 3, interval: 120, grace: 120, restockBps: 1000 };
 const BUYER_GAS = ethers.parseEther("0.2");
+const ACCOUNT_GAS = ethers.parseEther("0.5"); // the smart account pays its own UserOp gas
+const ACCOUNT_TIMEOUT_S = 1800n; // give up on the account run this long after the last window
 const POLL_MS = 3000;
 const STALE_AFTER_S = 10n; // live: no block this long past a target means the chain is idle; send anyway
 const GAS = { collect: 300_000n, foreclose: 400_000n };
@@ -128,6 +136,13 @@ async function main() {
     collector = new ethers.Wallet(ck, ethers.provider);
   }
   const buyer = new ethers.Wallet(envKey("BUYER_KEY", true), ethers.provider);
+  const factoryAddr = d.accountFactory || d.laybyAccountFactory;
+  if (MODE === "account" && !factoryAddr) {
+    throw new Error(
+      `Account mode requires LaybyAccountFactory in deployments/${local ? "<local>" : network.name}.json ` +
+        "(key \"accountFactory\") and the real EntryPoint v0.7; deploy the factory first",
+    );
+  }
 
   const layby = await ethers.getContractAt("Layby", d.layby, merchant);
   const pass = await ethers.getContractAt("DemoPass", d.demoPass, merchant);
@@ -153,7 +168,7 @@ async function main() {
   // ------------------------------------------------------------ fund buyer
   const amounts = [];
   for (let k = 0; k <= PLAN.count; k++) amounts.push(await layby.amountOf(id, k));
-  const target = MODE === "auth" ? PLAN.price : amounts[0] + amounts[1];
+  const target = MODE === "auth" ? PLAN.price : MODE === "account" ? 0n : amounts[0] + amounts[1];
 
   const gasBal = await ethers.provider.getBalance(buyer.address);
   if (gasBal < BUYER_GAS) {
@@ -166,6 +181,11 @@ async function main() {
   } else if (bal > target) {
     // leftovers from an earlier run would break the foreclose scenario
     await send(`Return buyer's leftover ${fmt(bal - target)} to merchant`, token.connect(buyer).transfer(merchant.address, bal - target));
+  }
+
+  if (MODE === "account") {
+    await runAccountMode({ d, id, tokenId, amounts, factoryAddr, merchant, collector, buyer, layby, pass, token, step, send, now, chainNow, addr, local });
+    return writeLog();
   }
 
   // ------------------------------------------------------------ checkout
@@ -243,7 +263,10 @@ async function main() {
     step("PASS: plan foreclosed, buyer refunded minus restock, pass back with the merchant");
   }
 
+  return writeLog();
+
   // ------------------------------------------------------------ write log
+  function writeLog() {
   const dir = local ? path.join(ROOT, "deployments", "local") : path.join(ROOT, "deployments");
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `e2e-${MODE}.md`);
@@ -258,6 +281,80 @@ async function main() {
   ].join("\n");
   fs.writeFileSync(file, md);
   console.log(`Wrote ${path.relative(ROOT, file)}`);
+  }
+}
+
+// ---------------------------------------------------------------- account mode
+// Buyer = LaybyAccount owned by the buyer EOA; the collector pays instalments via session-key UserOps.
+async function runAccountMode(c) {
+  const { d, id, tokenId, amounts, factoryAddr, merchant, collector, buyer, layby, pass, token, step, send, now, chainNow, addr } = c;
+  const { makeContext, processPlan } = require("../collector/src/index.js");
+  const os = require("os");
+
+  if ((await ethers.provider.getCode(d.entryPoint)) === "0x") throw new Error("No EntryPoint v0.7 on this chain");
+  const factory = await ethers.getContractAt("LaybyAccountFactory", factoryAddr, merchant);
+  const salt = BigInt(tokenId); // a fresh account per run keeps the session state clean
+  const accAddr = await factory.getFunction("getAddress")(buyer.address, salt);
+  if ((await ethers.provider.getCode(accAddr)) === "0x") {
+    await send(`Create LaybyAccount ${accAddr} for the buyer`, factory.createAccount(buyer.address, salt));
+  }
+  const account = await ethers.getContractAt("LaybyAccount", accAddr, buyer);
+  step(`Buyer smart account: ${addr(accAddr)} (owner ${addr(buyer.address)})`);
+
+  const gas = await ethers.provider.getBalance(accAddr);
+  if (gas < ACCOUNT_GAS) {
+    await send(`Fund account with ${ethers.formatEther(ACCOUNT_GAS - gas)} tQDAY for UserOp gas`,
+      merchant.sendTransaction({ to: accAddr, value: ACCOUNT_GAS - gas }));
+  }
+  const bal = await token.balanceOf(accAddr);
+  if (bal < PLAN.price) await send(`Fund account with ${fmt(PLAN.price - bal)}`, token.transfer(accAddr, PLAN.price - bal));
+
+  const start = wallClock();
+  const session = {
+    target: d.layby,
+    selector: layby.interface.getFunction("payNext").selector,
+    planId: id,
+    validAfter: 0,
+    validUntil: Number(start) + PLAN.count * PLAN.interval + PLAN.grace,
+    usesLeft: PLAN.count,
+  };
+  await send(
+    `Account batch: approve Layby for ${fmt(PLAN.price)}, checkout (down payment ${fmt(amounts[0])}), session key for the collector (payNext on plan ${id}, ${PLAN.count} uses)`,
+    account.executeBatch(
+      [d.token, d.layby, accAddr],
+      [
+        token.interface.encodeFunctionData("approve", [d.layby, PLAN.price]),
+        layby.interface.encodeFunctionData("checkout", [id, start]),
+        account.interface.encodeFunctionData("addSession", [collector.address, session]),
+      ],
+    ),
+  );
+
+  // Run the collector agent's own decision + action code on this one plan until it settles.
+  const ctx = makeContext({
+    wallet: collector,
+    laybyAddr: d.layby,
+    entryPointAddr: d.entryPoint,
+    statePath: path.join(os.tmpdir(), `layby-e2e-account-${id}.json`),
+    log: (l) => console.log("  collector:", JSON.stringify(l)),
+  });
+  const plan = { buyer: accAddr, mode: 1, start: Number(start) };
+  const deadline = BigInt(session.validUntil) + ACCOUNT_TIMEOUT_S;
+  while (Number(await layby.status(id)) === 2) {
+    if ((await chainNow()) > deadline) throw new Error("Account plan did not settle in time");
+    const r = await processPlan(ctx, id, plan, { block: Number(await now()), wall: Number(wallClock()) });
+    if (r.type === "userop" && r.tx) step(`Collector session-key UserOp pays instalment (handleOps)`, r.tx);
+    if (r.type === "foreclose" && r.tx) step(`Collector foreclosed plan ${id}`, r.tx);
+    await sleep(POLL_MS);
+  }
+
+  const final = Status[Number(await layby.status(id))];
+  const owner = await pass.ownerOf(tokenId);
+  const p = await layby.plan(id);
+  step(`Final status: ${final}; paid in: ${fmt(p.paid)}; pass #${tokenId} owner: ${addr(owner)}`);
+  if (final !== "PaidOff") throw new Error(`Expected PaidOff, got ${final}`);
+  if (owner !== accAddr) throw new Error("NFT did not reach the buyer's smart account");
+  step("PASS: smart-account plan paid off by session-key UserOps; the pass belongs to the account");
 }
 
 main().catch((e) => {
