@@ -6,7 +6,7 @@ const { start, stop } = require("./fork-proxy");
   const port = Number(process.env.FORK_PROXY_PORT || 8547);
   const server = await start(port);
   const files = process.argv.slice(2);
-  const testFiles = files.length ? files : ["test/account.test.js", "test/fork.tusd8.test.js"];
+  const testFiles = files.length ? files : ["test/account.test.js", "test/fork.tusd8.test.js", "collector/test/collector.hh.js"];
   const env = { ...process.env, FORK: "1", FORK_URL: process.env.FORK_URL || `http://127.0.0.1:${port}` };
   // Run Hardhat's CLI with this Node binary and an args array: no shell, no npx.cmd on Windows.
   const cli = require.resolve("hardhat/internal/cli/cli");

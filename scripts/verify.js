@@ -12,7 +12,14 @@ async function main() {
     { name: "Layby", address: d.layby, constructorArguments: [d.token, d.feeRecipient, d.feeBps ?? 100], contract: "contracts/Layby.sol:Layby" },
     { name: "DemoPass", address: d.demoPass, constructorArguments: [], contract: "contracts/DemoPass.sol:DemoPass" },
   ];
-  if (d.accountFactory) jobs.push({ name: "AccountFactory", address: d.accountFactory, constructorArguments: d.accountFactoryArgs || [] });
+  if (d.accountFactory) {
+    jobs.push({
+      name: "LaybyAccountFactory",
+      address: d.accountFactory,
+      constructorArguments: [d.entryPoint],
+      contract: "contracts/aa/LaybyAccountFactory.sol:LaybyAccountFactory",
+    });
+  }
   let failed = 0;
   for (const j of jobs) {
     try {
