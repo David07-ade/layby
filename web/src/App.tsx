@@ -9,6 +9,10 @@ import { PlanPage } from "./pages/Plan";
 import { Sell } from "./pages/Sell";
 import { AccountPage } from "./pages/Account";
 import { Empty } from "./components/ui";
+import { How } from "./pages/How";
+import { Faq } from "./pages/Faq";
+import { Docs } from "./pages/Docs";
+import { Spec } from "./pages/Spec";
 
 function Home() {
   const { me } = useApp();
@@ -25,6 +29,10 @@ export function App() {
         <Route path="/plan/:id" element={<PlanPage />} />
         <Route path="/sell" element={<Sell />} />
         <Route path="/account" element={<AccountPage />} />
+        <Route path="/how" element={<How />} />
+        <Route path="/faq" element={<Faq />} />
+        <Route path="/docs" element={<Docs />} />
+        <Route path="/spec" element={<Spec />} />
         <Route
           path="*"
           element={
