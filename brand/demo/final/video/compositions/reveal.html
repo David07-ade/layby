@@ -1,0 +1,64 @@
+<template>
+  <style>
+@font-face { font-family: 'Familjen Grotesk'; src: url('assets/fonts/familjen-grotesk.woff2') format('woff2'); font-weight: 400 700; }
+@font-face { font-family: 'Atkinson Hyperlegible'; src: url('assets/fonts/atkinson-400.woff2') format('woff2'); font-weight: 400; }
+@font-face { font-family: 'Atkinson Hyperlegible'; src: url('assets/fonts/atkinson-700.woff2') format('woff2'); font-weight: 700; }
+#root { position: absolute; inset: 0; background: #EEF4F1; color: #0C2D29; font-family: 'Atkinson Hyperlegible', sans-serif; overflow: hidden; }
+.disp { font-family: 'Familjen Grotesk', sans-serif; letter-spacing: -.02em; }
+.mono { font-family: 'JetBrains Mono', monospace; letter-spacing: -.01em; }
+.w { display: inline-block; }
+.glow { position: absolute; width: 1400px; height: 1400px; right: -520px; top: -640px; border-radius: 50%; background: radial-gradient(circle, rgba(125,220,191,.42) 0%, rgba(125,220,191,0) 62%); }
+.ringbg { position: absolute; width: 900px; height: 900px; right: -300px; top: -420px; border-radius: 50%; border: 2px solid rgba(12,45,41,.07); }
+.ttl { position: absolute; left: 224px; top: 62px; display: flex; align-items: center; gap: 20px; white-space: nowrap; }
+.ttl .n { width: 68px; height: 68px; border-radius: 50%; background: #0C2D29; color: #7DDCBF; display: grid; place-items: center; font-family: 'Familjen Grotesk', sans-serif; font-size: 36px; font-weight: 700; flex: none; }
+.ttl .t { font-family: 'Familjen Grotesk', sans-serif; font-size: 56px; font-weight: 700; letter-spacing: -.03em; }
+.chip { position: absolute; right: 224px; top: 78px; background: #fff; border: 1.5px solid rgba(12,45,41,.14); border-radius: 999px; padding: 8px 22px; font-size: 28px; font-weight: 700; color: #3D5C56; white-space: nowrap; }
+.chip i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #1B6B5F; margin-right: 12px; vertical-align: 2px; }
+.win { position: absolute; overflow: hidden; border-radius: 20px; background: #EEF4F1; box-shadow: 0 0 0 1.5px rgba(12,45,41,.14), 0 2px 4px rgba(12,45,41,.05), 0 40px 80px -40px rgba(12,45,41,.45); }
+.zoom { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+.media { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; object-fit: cover; }
+.tag { position: absolute; background: #fff; border-radius: 16px; padding: 16px 24px 16px 26px; box-shadow: 0 0 0 1.5px rgba(12,45,41,.12), 0 24px 48px -20px rgba(12,45,41,.45); border-left: 8px solid #7DDCBF; white-space: nowrap; }
+.tag b { display: block; font-family: 'Familjen Grotesk', sans-serif; font-size: 32px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; }
+.tag span { display: block; font-size: 28px; color: #3D5C56; margin-top: 4px; }
+.tag .mono { font-size: 28px; color: #1B6B5F; }
+.tag.ink { background: #0C2D29; color: #EEF4F1; border-left-color: #7DDCBF; }
+.tag.ink span { color: #A0C0B7; }
+.tag.ink .mono { color: #7DDCBF; }
+.hl { position: absolute; border: 4px solid #1B6B5F; border-radius: 14px; box-shadow: 0 0 0 6px rgba(125,220,191,.45); }
+#rv-mark { position: absolute; left: 850px; top: 120px; width: 220px; height: 220px; }
+#rv-h { position: absolute; left: 0; right: 0; top: 370px; text-align: center; font-size: 170px; font-weight: 700; letter-spacing: -.05em; line-height: 1; }
+#rv-s { position: absolute; left: 0; right: 0; top: 572px; text-align: center; font-size: 70px; font-weight: 700; color: #1B6B5F; letter-spacing: -.03em; }
+#rv-chips { position: absolute; left: 0; right: 0; top: 685px; display: flex; gap: 18px; justify-content: center; }
+#rv-chips span { background: #0C2D29; color: #7DDCBF; font-size: 32px; font-weight: 700; padding: 10px 28px; border-radius: 999px; }
+#rv-l { position: absolute; left: 160px; right: 160px; top: 790px; text-align: center; font-size: 40px; font-weight: 700; color: #3D5C56; }
+#rv-note { position: absolute; left: 0; right: 0; top: 930px; text-align: center; font-size: 28px; color: #3D5C56; opacity: 0; }</style>
+  <div id="root" data-composition-id="reveal" data-width="1920" data-height="1080" data-start="0" data-duration="10.693">
+    <div class="glow"></div><div class="ringbg"></div>
+    <div id="rv-mark"><svg width="220" height="220" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0C2D29"/><g class="ring" style="transform-origin:16px 16px"><circle cx="16" cy="16" r="9" fill="none" stroke="#7DDCBF" stroke-width="3" stroke-dasharray="42 15" stroke-linecap="round" transform="rotate(-90 16 16)"/></g><circle cx="16" cy="16" r="3" fill="#7DDCBF"/></svg></div>
+    <h1 class="disp" id="rv-h"><span class="w">Layby</span></h1>
+    <div class="disp" id="rv-s"><span class="w">Pay</span> <span class="w">for</span> <span class="w">it</span> <span class="w">in</span> <span class="w">parts.</span></div>
+    <div id="rv-chips"><span>tUSD8</span><span>on Aevum</span></div>
+    <div id="rv-l" data-hold><span class="w">You</span> <span class="w">get</span> <span class="w">the</span> <span class="w">item</span> <span class="w">on</span> <span class="w">the</span> <span class="w">last</span> <span class="w">payment.</span> <span class="w">Nobody</span> <span class="w">can</span> <span class="w">take</span> <span class="w">more</span> <span class="w">than</span> <span class="w">what’s</span> <span class="w">due.</span></div>
+    <div id="rv-note">Filmed on Aevum testnet with test wallets</div>
+  </div>
+  <script>
+const tl = gsap.timeline({ paused: true });
+const words = (sel, at) => tl.fromTo(sel + ' .w', { opacity: 0, filter: 'blur(6px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.14, stagger: 0.07, ease: 'power2.out' }, at);
+const rise = (sel, at, d) => tl.fromTo(sel, { opacity: 0, y: 36 }, { opacity: 1, y: 0, duration: d || 0.55, ease: 'expo.out' }, at);
+const pop = (sel, at) => tl.fromTo(sel, { opacity: 0, scale: 0.92 }, { opacity: 1, scale: 1, duration: 0.45, ease: 'back.out(1.6)' }, at);
+const fade = (sel, at, d) => tl.fromTo(sel, { opacity: 0 }, { opacity: 1, duration: d || 0.25, ease: 'none' }, at);
+const hide = (sel, at, d) => tl.to(sel, { opacity: 0, filter: 'blur(6px)', duration: d || 0.2, ease: 'power2.in' }, at);
+const slide = (sel, at) => tl.fromTo(sel, { opacity: 0, x: 40 }, { opacity: 1, x: 0, duration: 0.5, ease: 'expo.out' }, at);
+
+
+tl.fromTo('#rv-mark', { opacity: 0, scale: 0.4 }, { opacity: 1, scale: 1, duration: 0.7, ease: 'back.out(1.6)' }, 0.1);
+tl.fromTo('#rv-mark .ring', { rotation: -200 }, { rotation: 0, duration: 1.1, ease: 'expo.out' }, 0.1);
+words('#rv-h', 0.45);
+words('#rv-s', 1.319);
+tl.fromTo('#rv-chips span', { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.4, stagger: 0.25, ease: 'expo.out' }, 2.605);
+words('#rv-l', 4.32);
+fade('#rv-note', 4.92, 0.4);
+
+    window.__timelines["reveal"] = tl;
+  </script>
+</template>

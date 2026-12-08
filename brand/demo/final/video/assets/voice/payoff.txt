@@ -1,0 +1,1 @@
+On the last payment, the contract hands Ada the pass, in the same transaction. Every step is on chain, with a receipt she can check.

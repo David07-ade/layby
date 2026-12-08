@@ -1,0 +1,1 @@
+Ada sees the whole schedule up front. Her wallet signs one permission per payment. Each one is for one exact amount, paid only to Lay-by, and only valid inside its own window. There's no open allowance, and the first part is taken right away.

@@ -1,0 +1,68 @@
+<template>
+  <style>
+@font-face { font-family: 'Familjen Grotesk'; src: url('assets/fonts/familjen-grotesk.woff2') format('woff2'); font-weight: 400 700; }
+@font-face { font-family: 'Atkinson Hyperlegible'; src: url('assets/fonts/atkinson-400.woff2') format('woff2'); font-weight: 400; }
+@font-face { font-family: 'Atkinson Hyperlegible'; src: url('assets/fonts/atkinson-700.woff2') format('woff2'); font-weight: 700; }
+#root { position: absolute; inset: 0; background: #EEF4F1; color: #0C2D29; font-family: 'Atkinson Hyperlegible', sans-serif; overflow: hidden; }
+.disp { font-family: 'Familjen Grotesk', sans-serif; letter-spacing: -.02em; }
+.mono { font-family: 'JetBrains Mono', monospace; letter-spacing: -.01em; }
+.w { display: inline-block; }
+.glow { position: absolute; width: 1400px; height: 1400px; right: -520px; top: -640px; border-radius: 50%; background: radial-gradient(circle, rgba(125,220,191,.42) 0%, rgba(125,220,191,0) 62%); }
+.ringbg { position: absolute; width: 900px; height: 900px; right: -300px; top: -420px; border-radius: 50%; border: 2px solid rgba(12,45,41,.07); }
+.ttl { position: absolute; left: 224px; top: 62px; display: flex; align-items: center; gap: 20px; white-space: nowrap; }
+.ttl .n { width: 68px; height: 68px; border-radius: 50%; background: #0C2D29; color: #7DDCBF; display: grid; place-items: center; font-family: 'Familjen Grotesk', sans-serif; font-size: 36px; font-weight: 700; flex: none; }
+.ttl .t { font-family: 'Familjen Grotesk', sans-serif; font-size: 56px; font-weight: 700; letter-spacing: -.03em; }
+.chip { position: absolute; right: 224px; top: 78px; background: #fff; border: 1.5px solid rgba(12,45,41,.14); border-radius: 999px; padding: 8px 22px; font-size: 28px; font-weight: 700; color: #3D5C56; white-space: nowrap; }
+.chip i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #1B6B5F; margin-right: 12px; vertical-align: 2px; }
+.win { position: absolute; overflow: hidden; border-radius: 20px; background: #EEF4F1; box-shadow: 0 0 0 1.5px rgba(12,45,41,.14), 0 2px 4px rgba(12,45,41,.05), 0 40px 80px -40px rgba(12,45,41,.45); }
+.zoom { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+.media { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; object-fit: cover; }
+.tag { position: absolute; background: #fff; border-radius: 16px; padding: 16px 24px 16px 26px; box-shadow: 0 0 0 1.5px rgba(12,45,41,.12), 0 24px 48px -20px rgba(12,45,41,.45); border-left: 8px solid #7DDCBF; white-space: nowrap; }
+.tag b { display: block; font-family: 'Familjen Grotesk', sans-serif; font-size: 32px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; }
+.tag span { display: block; font-size: 28px; color: #3D5C56; margin-top: 4px; }
+.tag .mono { font-size: 28px; color: #1B6B5F; }
+.tag.ink { background: #0C2D29; color: #EEF4F1; border-left-color: #7DDCBF; }
+.tag.ink span { color: #A0C0B7; }
+.tag.ink .mono { color: #7DDCBF; }
+.hl { position: absolute; border: 4px solid #1B6B5F; border-radius: 14px; box-shadow: 0 0 0 6px rgba(125,220,191,.45); }
+</style>
+  <div id="root" data-composition-id="checkout" data-width="1920" data-height="1080" data-start="0" data-duration="16.189">
+    <div class="glow"></div><div class="ringbg"></div>
+    <div class="ttl" id="co-ttl"><div class="n">2</div><div class="t"><span class="w">Ada</span> <span class="w">signs</span> <span class="w">once</span> <span class="w">per</span> <span class="w">payment</span></div></div>
+    <div class="chip" id="co-chip"><i></i>Plan #10 · Aevum testnet</div>
+    <div class="win" id="co-win" style="left:224px;top:176px;width:1472px;height:828px" data-layout-allow-overflow><div class="zoom" id="co-z">
+      <video id="co-v0" class="clip media" src="assets/footage/checkout.mp4" data-start="0" data-duration="2.595" data-media-start="4" data-playback-rate="2.659" data-track-index="3" muted playsinline></video>
+      <video id="co-v1" class="clip media" src="assets/footage/checkout.mp4" data-start="2.595" data-duration="10.836" data-media-start="10.9" data-playback-rate="1.486" data-track-index="4" muted playsinline></video>
+      <video id="co-v2" class="clip media" src="assets/footage/checkout.mp4" data-start="13.431" data-duration="2.758" data-media-start="31.4" data-playback-rate="1.74" data-track-index="5" muted playsinline></video>
+    </div></div>
+    <div class="tag " id="co-c0" style="left:1226px;top:236px;width:430px;opacity:0" data-layout-allow-overlap><b>One exact amount</b><span>0.05 tUSD8 per signature</span></div>
+    <div class="tag " id="co-c1" style="left:1226px;top:386px;width:430px;opacity:0" data-layout-allow-overlap><b>Paid only to Layby</b><span>the token checks the payee</span></div>
+    <div class="tag " id="co-c2" style="left:1226px;top:536px;width:430px;opacity:0" data-layout-allow-overlap><b>Only inside its window</b><span>not before, not after</span></div>
+    <div class="tag ink" id="co-t" style="left:264px;top:854px;opacity:0" data-layout-allow-overlap><b>Down payment taken in one transaction</b><span class="mono">0x1f18645a…18fd65</span></div>
+    <div class="tag " id="co-no" style="left:1226px;top:686px;width:430px;opacity:0" data-layout-allow-overlap><b>No open allowance</b><span>nothing left over to spend</span></div>
+  </div>
+  <script>
+const tl = gsap.timeline({ paused: true });
+const words = (sel, at) => tl.fromTo(sel + ' .w', { opacity: 0, filter: 'blur(6px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.14, stagger: 0.07, ease: 'power2.out' }, at);
+const rise = (sel, at, d) => tl.fromTo(sel, { opacity: 0, y: 36 }, { opacity: 1, y: 0, duration: d || 0.55, ease: 'expo.out' }, at);
+const pop = (sel, at) => tl.fromTo(sel, { opacity: 0, scale: 0.92 }, { opacity: 1, scale: 1, duration: 0.45, ease: 'back.out(1.6)' }, at);
+const fade = (sel, at, d) => tl.fromTo(sel, { opacity: 0 }, { opacity: 1, duration: d || 0.25, ease: 'none' }, at);
+const hide = (sel, at, d) => tl.to(sel, { opacity: 0, filter: 'blur(6px)', duration: d || 0.2, ease: 'power2.in' }, at);
+const slide = (sel, at) => tl.fromTo(sel, { opacity: 0, x: 40 }, { opacity: 1, x: 0, duration: 0.5, ease: 'expo.out' }, at);
+
+
+words('#co-ttl .t', 0.1);tl.fromTo('#co-ttl .n', { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, duration: 0.4, ease: 'back.out(1.7)' }, 0.1);
+fade('#co-chip', 0.3, 0.3);
+tl.set('#co-z', { transformOrigin: '0px 0px', scale: 1.051, x: -273.371, y: -31.543 }, 0);
+tl.set('#co-z', { transformOrigin: '0px 0px', scale: 1.415, x: -792.615, y: -297.231 }, 2.595);
+slide('#co-c0', 6.64);
+slide('#co-c1', 7.774);
+slide('#co-c2', 9.287);
+pop('#co-no', 11.43);
+tl.to('#co-c0, #co-c1, #co-c2, #co-no', { opacity: 0, duration: 0.2 }, 13.231);
+tl.set('#co-z', { transformOrigin: '0px 0px', scale: 1.415, x: -622.769, y: -169.846 }, 13.431);
+slide('#co-t', 13.831);
+
+    window.__timelines["checkout"] = tl;
+  </script>
+</template>

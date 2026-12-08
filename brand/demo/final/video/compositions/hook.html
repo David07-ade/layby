@@ -1,0 +1,88 @@
+<template>
+  <style>
+@font-face { font-family: 'Familjen Grotesk'; src: url('assets/fonts/familjen-grotesk.woff2') format('woff2'); font-weight: 400 700; }
+@font-face { font-family: 'Atkinson Hyperlegible'; src: url('assets/fonts/atkinson-400.woff2') format('woff2'); font-weight: 400; }
+@font-face { font-family: 'Atkinson Hyperlegible'; src: url('assets/fonts/atkinson-700.woff2') format('woff2'); font-weight: 700; }
+#root { position: absolute; inset: 0; background: #EEF4F1; color: #0C2D29; font-family: 'Atkinson Hyperlegible', sans-serif; overflow: hidden; }
+.disp { font-family: 'Familjen Grotesk', sans-serif; letter-spacing: -.02em; }
+.mono { font-family: 'JetBrains Mono', monospace; letter-spacing: -.01em; }
+.w { display: inline-block; }
+.glow { position: absolute; width: 1400px; height: 1400px; right: -520px; top: -640px; border-radius: 50%; background: radial-gradient(circle, rgba(125,220,191,.42) 0%, rgba(125,220,191,0) 62%); }
+.ringbg { position: absolute; width: 900px; height: 900px; right: -300px; top: -420px; border-radius: 50%; border: 2px solid rgba(12,45,41,.07); }
+.ttl { position: absolute; left: 224px; top: 62px; display: flex; align-items: center; gap: 20px; white-space: nowrap; }
+.ttl .n { width: 68px; height: 68px; border-radius: 50%; background: #0C2D29; color: #7DDCBF; display: grid; place-items: center; font-family: 'Familjen Grotesk', sans-serif; font-size: 36px; font-weight: 700; flex: none; }
+.ttl .t { font-family: 'Familjen Grotesk', sans-serif; font-size: 56px; font-weight: 700; letter-spacing: -.03em; }
+.chip { position: absolute; right: 224px; top: 78px; background: #fff; border: 1.5px solid rgba(12,45,41,.14); border-radius: 999px; padding: 8px 22px; font-size: 28px; font-weight: 700; color: #3D5C56; white-space: nowrap; }
+.chip i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #1B6B5F; margin-right: 12px; vertical-align: 2px; }
+.win { position: absolute; overflow: hidden; border-radius: 20px; background: #EEF4F1; box-shadow: 0 0 0 1.5px rgba(12,45,41,.14), 0 2px 4px rgba(12,45,41,.05), 0 40px 80px -40px rgba(12,45,41,.45); }
+.zoom { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+.media { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; object-fit: cover; }
+.tag { position: absolute; background: #fff; border-radius: 16px; padding: 16px 24px 16px 26px; box-shadow: 0 0 0 1.5px rgba(12,45,41,.12), 0 24px 48px -20px rgba(12,45,41,.45); border-left: 8px solid #7DDCBF; white-space: nowrap; }
+.tag b { display: block; font-family: 'Familjen Grotesk', sans-serif; font-size: 32px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; }
+.tag span { display: block; font-size: 28px; color: #3D5C56; margin-top: 4px; }
+.tag .mono { font-size: 28px; color: #1B6B5F; }
+.tag.ink { background: #0C2D29; color: #EEF4F1; border-left-color: #7DDCBF; }
+.tag.ink span { color: #A0C0B7; }
+.tag.ink .mono { color: #7DDCBF; }
+.hl { position: absolute; border: 4px solid #1B6B5F; border-radius: 14px; box-shadow: 0 0 0 6px rgba(125,220,191,.45); }
+#hk-tk { position: absolute; left: 170px; top: 270px; width: 640px; height: 560px; background: #0C2D29; color: #EEF4F1; border-radius: 28px; padding: 44px 48px; box-shadow: 0 50px 90px -40px rgba(12,45,41,.6); }
+.tk-top { display: flex; justify-content: space-between; font-size: 28px; font-weight: 700; letter-spacing: .12em; color: #7DDCBF; }
+.tk-name { font-size: 76px; font-weight: 700; line-height: 1; margin-top: 64px; }
+.tk-sub { font-size: 40px; color: #A0C0B7; margin-top: 14px; }
+.tk-perf { margin: 56px -48px 0; border-top: 4px dashed rgba(125,220,191,.45); }
+.tk-price { font-size: 110px; font-weight: 700; line-height: 1; margin-top: 44px; color: #7DDCBF; }
+.tk-price small { font-size: 44px; color: #EEF4F1; }
+.row { position: absolute; left: 930px; width: 830px; }
+.lab { font-size: 28px; font-weight: 700; color: #3D5C56; letter-spacing: .02em; }
+.cap { font-size: 44px; font-weight: 700; margin-top: 14px; letter-spacing: -.02em; }
+.cap.brick { color: #B23A2E; }
+#hk-pay { top: 250px; }
+.days { display: flex; gap: 10px; margin-top: 14px; }
+.days i { display: block; width: 30px; height: 30px; border-radius: 8px; background: rgba(12,45,41,.12); }
+.days i.pd { background: #A67616; }
+#hk-card { top: 460px; }
+#hk-coin { top: 690px; }
+.parts { display: flex; gap: 14px; margin-top: 14px; }
+.pt { flex: 1; height: 76px; border-radius: 14px; background: #1B6B5F; color: #fff; display: grid; place-items: center; font-family: 'Familjen Grotesk', sans-serif; font-size: 38px; font-weight: 700; }
+.pt.all { background: #fff; color: #B23A2E; border: 4px solid #B23A2E; }</style>
+  <div id="root" data-composition-id="hook" data-width="1920" data-height="1080" data-start="0" data-duration="12.093">
+    <div class="glow"></div><div class="ringbg"></div>
+    <div id="hk-tk">
+      <div class="tk-top"><span>EVENT PASS</span><span id="hk-for">for Ada</span></div>
+      <div class="disp tk-name">Lagos Tech Fest</div>
+      <div class="tk-sub">Day pass</div>
+      <div class="tk-perf"></div>
+      <div class="disp tk-price" id="hk-price">120 <small>tUSD8</small></div>
+    </div>
+    <div id="hk-pay" class="row"><div class="lab">Payday</div><div class="days"><i id="hk-d0"></i><i id="hk-d1"></i><i id="hk-d2"></i><i id="hk-d3"></i><i id="hk-d4"></i><i id="hk-d5"></i><i id="hk-d6"></i><i id="hk-d7"></i><i id="hk-d8"></i><i id="hk-d9"></i><i id="hk-d10"></i><i id="hk-d11"></i><i id="hk-d12"></i><i id="hk-d13"></i><i id="hk-d14"></i><i id="hk-d15"></i><i id="hk-d16"></i><i id="hk-d17"></i><i id="hk-d18"></i><i id="hk-d19"></i><i id="hk-d20" class="pd"></i></div><div class="cap disp">3 weeks away</div></div>
+    <div id="hk-card" class="row"><div class="lab">On a card</div><div class="parts"><div class="pt" id="hk-p0">30</div><div class="pt" id="hk-p1">30</div><div class="pt" id="hk-p2">30</div><div class="pt" id="hk-p3">30</div></div><div class="cap disp">Pay in 4</div></div>
+    <div id="hk-coin" class="row"><div class="lab">Stablecoins</div><div class="parts"><div class="pt all" id="hk-all">120 now</div></div><div class="cap disp brick" id="hk-aon">All or nothing</div></div>
+  </div>
+  <script>
+const tl = gsap.timeline({ paused: true });
+const words = (sel, at) => tl.fromTo(sel + ' .w', { opacity: 0, filter: 'blur(6px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.14, stagger: 0.07, ease: 'power2.out' }, at);
+const rise = (sel, at, d) => tl.fromTo(sel, { opacity: 0, y: 36 }, { opacity: 1, y: 0, duration: d || 0.55, ease: 'expo.out' }, at);
+const pop = (sel, at) => tl.fromTo(sel, { opacity: 0, scale: 0.92 }, { opacity: 1, scale: 1, duration: 0.45, ease: 'back.out(1.6)' }, at);
+const fade = (sel, at, d) => tl.fromTo(sel, { opacity: 0 }, { opacity: 1, duration: d || 0.25, ease: 'none' }, at);
+const hide = (sel, at, d) => tl.to(sel, { opacity: 0, filter: 'blur(6px)', duration: d || 0.2, ease: 'power2.in' }, at);
+const slide = (sel, at) => tl.fromTo(sel, { opacity: 0, x: 40 }, { opacity: 1, x: 0, duration: 0.5, ease: 'expo.out' }, at);
+
+
+tl.fromTo('#hk-tk', { y: 30, rotation: -5 }, { y: 0, rotation: -2, duration: 0.9, ease: 'expo.out' }, 0);
+tl.fromTo('#hk-price', { opacity: 0, filter: 'blur(8px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.3, ease: 'power2.out' }, 2.643);
+tl.fromTo('#hk-for', { color: '#7DDCBF' }, { color: '#EEF4F1', duration: 0.4 }, 0.6);
+rise('#hk-pay', 4.857);
+tl.fromTo('#hk-pay .days i', { opacity: 0, scale: 0.3 }, { opacity: 1, scale: 1, duration: 0.18, stagger: 0.035, ease: 'power2.out' }, 5.007);
+rise('#hk-card', 6.797);
+tl.fromTo('#hk-p0', { opacity: 0, x: -20 }, { opacity: 1, x: 0, duration: 0.35, ease: 'expo.out' }, 7.197);
+tl.fromTo('#hk-p1', { opacity: 0, x: -20 }, { opacity: 1, x: 0, duration: 0.35, ease: 'expo.out' }, 7.417);
+tl.fromTo('#hk-p2', { opacity: 0, x: -20 }, { opacity: 1, x: 0, duration: 0.35, ease: 'expo.out' }, 7.637);
+tl.fromTo('#hk-p3', { opacity: 0, x: -20 }, { opacity: 1, x: 0, duration: 0.35, ease: 'expo.out' }, 7.857);
+rise('#hk-coin', 9.04);
+tl.fromTo('#hk-all', { opacity: 0, scaleX: 0.2, transformOrigin: '0% 50%' }, { opacity: 1, scaleX: 1, duration: 0.6, ease: 'expo.out' }, 9.49);
+tl.fromTo('#hk-aon', { opacity: 0 }, { opacity: 1, duration: 0.2 }, 10.584);
+tl.fromTo('#hk-all', { x: 0 }, { keyframes: [{ x: -10 }, { x: 8 }, { x: -5 }, { x: 0 }], duration: 0.4, ease: 'none' }, 10.584);
+
+    window.__timelines["hook"] = tl;
+  </script>
+</template>

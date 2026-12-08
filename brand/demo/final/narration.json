@@ -1,0 +1,14 @@
+[
+  {"id":"hook","text":"Ada wants a pass to Lagos Tech Fest. It costs a hundred and twenty dollars, and payday is three weeks away. On a card, she'd split it into four. With stablecoins, it's all or nothing."},
+  {"id":"why","text":"The usual fix is to give a shop an open allowance on your wallet, and hope nobody ever abuses it. That's exactly how people get drained."},
+  {"id":"reveal","text":"This is Layby. Pay for it in parts, in T U S D eight, on Aevum. You get the item on the last payment, and nobody can take more than the payment that's due."},
+  {"id":"sell","text":"Here's a real plan, on Aevum testnet. The merchant lists a pass: a quarter today, then three payments. The pass moves into the Layby contract the moment it's listed, so whatever is for sale can always be delivered."},
+  {"id":"checkout","text":"Ada sees the whole schedule up front. Her wallet signs one permission per payment. Each one is for one exact amount, paid only to Layby, and only valid inside its own window. There's no open allowance, and the first part is taken right away."},
+  {"id":"collect","text":"Then she doesn't have to do anything. When a payment falls due, a collector submits the signature she already gave. It runs on GitHub Actions, so it keeps going when every laptop is closed. Its key pays gas, and nothing else."},
+  {"id":"payoff","text":"On the last payment, the contract hands Ada the pass, in the same transaction. Every step is on chain, with a receipt she can check."},
+  {"id":"safety","text":"So what could go wrong? A payment can't be taken early, or twice. If Ada runs out of money, the plan ends after a grace period: she gets back what she paid, minus a small restocking fee, and the pass goes back to the shop. She can cancel, or stop every future payment, whenever she likes."},
+  {"id":"account","text":"Smart account users get one click instead of four signatures. The collector holds a session key for that one plan: it can only call pay next, only inside the plan's dates, with capped gas, and Ada can revoke it any time."},
+  {"id":"proof","text":"It's all live. The contracts are verified on the Aevum explorer, and every flow you've seen has been run end to end, on chain."},
+  {"id":"pitch","text":"Layby is layaway, not credit. No loans, no credit check. Merchants get a new way to sell, and Layby earns one percent of each completed plan. Next, a lender pool so buyers can take the item on day one, and a paymaster so they never need gas."},
+  {"id":"end","text":"Layby. Pay for it in parts."}
+]

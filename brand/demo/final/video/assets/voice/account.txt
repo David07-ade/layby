@@ -1,0 +1,1 @@
+Smart account users get one click instead of four signatures. The collector holds a session key for that one plan: it can only call pay next, only inside the plan's dates, with capped gas, and Ada can revoke it any time.

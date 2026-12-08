@@ -1,0 +1,1 @@
+Here's a real plan, on A-vum testnet. The merchant lists a pass: a quarter today, then three payments. The pass moves into the Lay-by contract the moment it's listed, so whatever is for sale can always be delivered.

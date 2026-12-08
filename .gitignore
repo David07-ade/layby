@@ -13,3 +13,6 @@ brand/demo/footage/*.webm
 web/e2e/footage/.raw/
 web/e2e/footage/.state.json
 web/e2e/footage/*.log
+brand/demo/final/*.mp4
+brand/demo/final/video/assets/footage/
+brand/demo/final/video/renders/

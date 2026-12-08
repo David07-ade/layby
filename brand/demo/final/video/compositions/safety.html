@@ -1,0 +1,116 @@
+<template>
+  <style>
+@font-face { font-family: 'Familjen Grotesk'; src: url('assets/fonts/familjen-grotesk.woff2') format('woff2'); font-weight: 400 700; }
+@font-face { font-family: 'Atkinson Hyperlegible'; src: url('assets/fonts/atkinson-400.woff2') format('woff2'); font-weight: 400; }
+@font-face { font-family: 'Atkinson Hyperlegible'; src: url('assets/fonts/atkinson-700.woff2') format('woff2'); font-weight: 700; }
+#root { position: absolute; inset: 0; background: #EEF4F1; color: #0C2D29; font-family: 'Atkinson Hyperlegible', sans-serif; overflow: hidden; }
+.disp { font-family: 'Familjen Grotesk', sans-serif; letter-spacing: -.02em; }
+.mono { font-family: 'JetBrains Mono', monospace; letter-spacing: -.01em; }
+.w { display: inline-block; }
+.glow { position: absolute; width: 1400px; height: 1400px; right: -520px; top: -640px; border-radius: 50%; background: radial-gradient(circle, rgba(125,220,191,.42) 0%, rgba(125,220,191,0) 62%); }
+.ringbg { position: absolute; width: 900px; height: 900px; right: -300px; top: -420px; border-radius: 50%; border: 2px solid rgba(12,45,41,.07); }
+.ttl { position: absolute; left: 224px; top: 62px; display: flex; align-items: center; gap: 20px; white-space: nowrap; }
+.ttl .n { width: 68px; height: 68px; border-radius: 50%; background: #0C2D29; color: #7DDCBF; display: grid; place-items: center; font-family: 'Familjen Grotesk', sans-serif; font-size: 36px; font-weight: 700; flex: none; }
+.ttl .t { font-family: 'Familjen Grotesk', sans-serif; font-size: 56px; font-weight: 700; letter-spacing: -.03em; }
+.chip { position: absolute; right: 224px; top: 78px; background: #fff; border: 1.5px solid rgba(12,45,41,.14); border-radius: 999px; padding: 8px 22px; font-size: 28px; font-weight: 700; color: #3D5C56; white-space: nowrap; }
+.chip i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #1B6B5F; margin-right: 12px; vertical-align: 2px; }
+.win { position: absolute; overflow: hidden; border-radius: 20px; background: #EEF4F1; box-shadow: 0 0 0 1.5px rgba(12,45,41,.14), 0 2px 4px rgba(12,45,41,.05), 0 40px 80px -40px rgba(12,45,41,.45); }
+.zoom { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+.media { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; object-fit: cover; }
+.tag { position: absolute; background: #fff; border-radius: 16px; padding: 16px 24px 16px 26px; box-shadow: 0 0 0 1.5px rgba(12,45,41,.12), 0 24px 48px -20px rgba(12,45,41,.45); border-left: 8px solid #7DDCBF; white-space: nowrap; }
+.tag b { display: block; font-family: 'Familjen Grotesk', sans-serif; font-size: 32px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; }
+.tag span { display: block; font-size: 28px; color: #3D5C56; margin-top: 4px; }
+.tag .mono { font-size: 28px; color: #1B6B5F; }
+.tag.ink { background: #0C2D29; color: #EEF4F1; border-left-color: #7DDCBF; }
+.tag.ink span { color: #A0C0B7; }
+.tag.ink .mono { color: #7DDCBF; }
+.hl { position: absolute; border: 4px solid #1B6B5F; border-radius: 14px; box-shadow: 0 0 0 6px rgba(125,220,191,.45); }
+#sf-list { position: absolute; left: 190px; top: 230px; width: 700px; }
+.sr { display: flex; gap: 22px; align-items: flex-start; margin-bottom: 44px; opacity: 0; }
+.ck { width: 52px; height: 52px; border-radius: 50%; background: #7DDCBF; display: grid; place-items: center; flex: none; margin-top: 2px; }
+.sr .a { font-size: 44px; font-weight: 700; letter-spacing: -.025em; line-height: 1.1; }
+.sr .b { font-size: 28px; color: #3D5C56; margin-top: 8px; }
+#sf-p1 { position: absolute; left: 930px; top: 300px; width: 800px; height: 360px; background: #fff; border-radius: 24px; box-shadow: 0 0 0 1.5px rgba(12,45,41,.12), 0 40px 80px -40px rgba(12,45,41,.45); opacity: 0; }
+.trk { position: absolute; left: 40px; right: 40px; top: 80px; height: 14px; border-radius: 7px; background: rgba(12,45,41,.12); }
+.wnd { position: absolute; left: 250px; width: 300px; top: -36px; height: 86px; border-radius: 14px; background: rgba(125,220,191,.35); border: 3px solid #1B6B5F; }
+.wnd span { position: absolute; left: 0; right: 0; top: -46px; text-align: center; font-size: 28px; font-weight: 700; color: #1B6B5F; white-space: nowrap; }
+.ev { position: absolute; top: 190px; width: 200px; text-align: center; font-size: 30px; font-weight: 700; color: #B23A2E; opacity: 0; }
+.ev .x { width: 64px; height: 64px; margin: 0 auto 12px; border-radius: 50%; background: #B23A2E; color: #fff; display: grid; place-items: center; font-size: 34px; }
+.ev.ok { color: #1B6B5F; }
+.ev.ok .x { background: #1B6B5F; }
+#sf2-win, #sf3-win { opacity: 0; }
+.sfc { position: absolute; top: 730px; width: 385px; background: #0C2D29; color: #EEF4F1; border-radius: 18px; padding: 18px 24px; font-family: 'Familjen Grotesk', sans-serif; font-size: 34px; font-weight: 700; opacity: 0; }
+.sfc span { display: block; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 28px; font-weight: 400; color: #A0C0B7; margin-top: 4px; }
+#sf-num { position: absolute; left: 930px; top: 730px; width: 800px; background: #0C2D29; color: #EEF4F1; border-radius: 22px; padding: 24px 30px; }
+.lab3 { font-size: 28px; color: #A0C0B7; font-weight: 700; }
+.nums { display: flex; justify-content: space-between; margin-top: 12px; }
+.nums b { display: block; font-size: 52px; line-height: 1; }
+.nums b.mint { color: #7DDCBF; }
+.nums span { font-size: 28px; color: #A0C0B7; }
+#sf-num .tx { font-size: 28px; color: #7DDCBF; margin-top: 12px; }</style>
+  <div id="root" data-composition-id="safety" data-width="1920" data-height="1080" data-start="0" data-duration="18.779">
+    <div class="glow"></div><div class="ringbg"></div>
+    <div class="ttl" id="sf-ttl"><div class="t"><span class="w">What</span> <span class="w">could</span> <span class="w">go</span> <span class="w">wrong?</span></div></div>
+    <div id="sf-list"><div class="sr" id="sf-r0"><div class="ck"><svg viewBox="0 0 24 24" width="30" height="30"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#0C2D29" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div><div class="disp a">Never early, never twice</div><div class="b">each signature works once, in its own window</div></div></div><div class="sr" id="sf-r1"><div class="ck"><svg viewBox="0 0 24 24" width="30" height="30"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#0C2D29" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div><div class="disp a">Missed payment? Money back</div><div class="b">refund minus a restock fee; the pass goes back</div></div></div><div class="sr" id="sf-r2"><div class="ck"><svg viewBox="0 0 24 24" width="30" height="30"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#0C2D29" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div><div class="disp a">Cancel any time</div><div class="b">same refund rule, pass back to the shop</div></div></div><div class="sr" id="sf-r3"><div class="ck"><svg viewBox="0 0 24 24" width="30" height="30"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#0C2D29" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div><div class="disp a">Stop every future payment</div><div class="b">cancel the signatures left in the token</div></div></div></div>
+    <div id="sf-p1">
+      <div class="trk"><div class="wnd"><span>payment 2 window</span></div></div>
+      <div class="ev" id="sf-e0" style="left:40px"><div class="x">✕</div>too early</div>
+      <div class="ev ok" id="sf-e1" style="left:330px"><div class="x">✓</div>taken once</div>
+      <div class="ev" id="sf-e2" style="left:560px"><div class="x">✕</div>taken twice</div>
+    </div>
+    <div class="win" id="sf2-win" style="left:930px;top:250px;width:800px;height:450px" data-layout-allow-overflow><div class="zoom" id="sf2-z">
+      <img id="sf2-v0" class="clip media" src="assets/footage/dashboard-refunds.png" alt="" data-start="4.228" data-duration="9.583" data-track-index="10">
+    </div></div>
+    <div class="win" id="sf3-win" style="left:930px;top:250px;width:800px;height:450px" data-layout-allow-overflow><div class="zoom" id="sf3-z">
+      <video id="sf3-v0" class="clip media" src="assets/footage/collect.mp4" data-start="13.811" data-duration="4.968" data-media-start="9.6" data-playback-rate="1.027" data-track-index="11" muted playsinline></video>
+    </div></div>
+    <div class="hl" id="sf-hl2" style="left:932.633px;top:489.613px;width:605.68px;height:68.65px;opacity:0" data-layout-allow-overlap></div>
+    <div class="hl" id="sf-hl2b" style="left:928.57px;top:435.112px;width:762.48px;height:82.65px;opacity:0" data-layout-allow-overlap></div>
+    <div class="hl" id="sf-hl3a" style="left:963.417px;top:470.895px;width:361.695px;height:74.31px;opacity:0" data-layout-allow-overlap></div>
+    <div class="hl" id="sf-hl3b" style="left:1346.597px;top:470.895px;width:357.53px;height:74.31px;opacity:0" data-layout-allow-overlap></div>
+    <div id="sf-num" style="opacity:0" data-hold><div class="lab3">Real test plan #2 · payment missed · foreclosed</div>
+      <div class="nums"><div><b class="disp">0.10</b><span>paid in</span></div><div><b class="disp mint">0.08</b><span>refunded to buyer</span></div><div><b class="disp">0.02</b><span>restock fee</span></div><div><b class="disp">Pass</b><span>back to the shop</span></div></div>
+      <div class="mono tx">0x07286d0e…09501c · tUSD8</div></div>
+    <div class="sfc" id="sf-c1" style="left:930px">Cancel plan<span>refund, pass back</span></div>
+    <div class="sfc" id="sf-c2" style="left:1345px">Stop future payments<span>signatures cancelled</span></div>
+  </div>
+  <script>
+const tl = gsap.timeline({ paused: true });
+const words = (sel, at) => tl.fromTo(sel + ' .w', { opacity: 0, filter: 'blur(6px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.14, stagger: 0.07, ease: 'power2.out' }, at);
+const rise = (sel, at, d) => tl.fromTo(sel, { opacity: 0, y: 36 }, { opacity: 1, y: 0, duration: d || 0.55, ease: 'expo.out' }, at);
+const pop = (sel, at) => tl.fromTo(sel, { opacity: 0, scale: 0.92 }, { opacity: 1, scale: 1, duration: 0.45, ease: 'back.out(1.6)' }, at);
+const fade = (sel, at, d) => tl.fromTo(sel, { opacity: 0 }, { opacity: 1, duration: d || 0.25, ease: 'none' }, at);
+const hide = (sel, at, d) => tl.to(sel, { opacity: 0, filter: 'blur(6px)', duration: d || 0.2, ease: 'power2.in' }, at);
+const slide = (sel, at) => tl.fromTo(sel, { opacity: 0, x: 40 }, { opacity: 1, x: 0, duration: 0.5, ease: 'expo.out' }, at);
+
+
+words('#sf-ttl .t', 0.1);
+tl.fromTo('#sf-r0', { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.5, ease: 'expo.out' }, 1.865); tl.fromTo('#sf-r0 .ck', { scale: 0 }, { scale: 1, duration: 0.4, ease: 'back.out(2)' }, 2.015);
+tl.fromTo('#sf-r1', { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.5, ease: 'expo.out' }, 4.428); tl.fromTo('#sf-r1 .ck', { scale: 0 }, { scale: 1, duration: 0.4, ease: 'back.out(2)' }, 4.578);
+tl.fromTo('#sf-r2', { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.5, ease: 'expo.out' }, 14.011); tl.fromTo('#sf-r2 .ck', { scale: 0 }, { scale: 1, duration: 0.4, ease: 'back.out(2)' }, 14.161);
+tl.fromTo('#sf-r3', { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.5, ease: 'expo.out' }, 14.988); tl.fromTo('#sf-r3 .ck', { scale: 0 }, { scale: 1, duration: 0.4, ease: 'back.out(2)' }, 15.138);
+tl.to('#sf-r0', { opacity: 0.4, duration: 0.3 }, 4.428);
+tl.to('#sf-r1', { opacity: 0.4, duration: 0.3 }, 14.011);
+tl.fromTo('#sf-p1', { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5, ease: 'expo.out' }, 1.865);
+pop('#sf-e0', 2.465);
+pop('#sf-e1', 3.065);
+pop('#sf-e2', 3.665);
+hide('#sf-p1', 4.078);
+tl.set('#sf2-z', { transformOrigin: '0px 0px', scale: 1.053, x: -294.737, y: -452.632 }, 0);
+tl.fromTo('#sf2-win', { opacity: 0 }, { opacity: 1, duration: 0.25 }, 4.228);
+fade('#sf-hl2', 5.028, 0.2);
+rise('#sf-num', 5.628);
+hide('#sf-hl2', 7.628, 0.15);
+tl.to('#sf2-z', { scale: 1.333, x: -380, y: -693.333, duration: 0.9, ease: 'power2.inOut' }, 7.828);
+fade('#sf-hl2b', 8.778, 0.2);
+tl.to('#sf2-win, #sf-hl2b, #sf-num', { opacity: 0, duration: 0.2 }, 13.611);
+tl.set('#sf3-z', { transformOrigin: '0px 0px', scale: 0.833, x: -583.333, y: -450 }, 0);
+tl.fromTo('#sf3-win', { opacity: 0 }, { opacity: 1, duration: 0.25 }, 13.811);
+fade('#sf-hl3a', 14.211, 0.2);
+rise('#sf-c1', 14.211);
+rise('#sf-c2', 14.988);
+fade('#sf-hl3b', 14.988, 0.2);
+
+    window.__timelines["safety"] = tl;
+  </script>
+</template>

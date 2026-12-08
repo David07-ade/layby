@@ -1,0 +1,74 @@
+<template>
+  <style>
+@font-face { font-family: 'Familjen Grotesk'; src: url('assets/fonts/familjen-grotesk.woff2') format('woff2'); font-weight: 400 700; }
+@font-face { font-family: 'Atkinson Hyperlegible'; src: url('assets/fonts/atkinson-400.woff2') format('woff2'); font-weight: 400; }
+@font-face { font-family: 'Atkinson Hyperlegible'; src: url('assets/fonts/atkinson-700.woff2') format('woff2'); font-weight: 700; }
+#root { position: absolute; inset: 0; background: #EEF4F1; color: #0C2D29; font-family: 'Atkinson Hyperlegible', sans-serif; overflow: hidden; }
+.disp { font-family: 'Familjen Grotesk', sans-serif; letter-spacing: -.02em; }
+.mono { font-family: 'JetBrains Mono', monospace; letter-spacing: -.01em; }
+.w { display: inline-block; }
+.glow { position: absolute; width: 1400px; height: 1400px; right: -520px; top: -640px; border-radius: 50%; background: radial-gradient(circle, rgba(125,220,191,.42) 0%, rgba(125,220,191,0) 62%); }
+.ringbg { position: absolute; width: 900px; height: 900px; right: -300px; top: -420px; border-radius: 50%; border: 2px solid rgba(12,45,41,.07); }
+.ttl { position: absolute; left: 224px; top: 62px; display: flex; align-items: center; gap: 20px; white-space: nowrap; }
+.ttl .n { width: 68px; height: 68px; border-radius: 50%; background: #0C2D29; color: #7DDCBF; display: grid; place-items: center; font-family: 'Familjen Grotesk', sans-serif; font-size: 36px; font-weight: 700; flex: none; }
+.ttl .t { font-family: 'Familjen Grotesk', sans-serif; font-size: 56px; font-weight: 700; letter-spacing: -.03em; }
+.chip { position: absolute; right: 224px; top: 78px; background: #fff; border: 1.5px solid rgba(12,45,41,.14); border-radius: 999px; padding: 8px 22px; font-size: 28px; font-weight: 700; color: #3D5C56; white-space: nowrap; }
+.chip i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #1B6B5F; margin-right: 12px; vertical-align: 2px; }
+.win { position: absolute; overflow: hidden; border-radius: 20px; background: #EEF4F1; box-shadow: 0 0 0 1.5px rgba(12,45,41,.14), 0 2px 4px rgba(12,45,41,.05), 0 40px 80px -40px rgba(12,45,41,.45); }
+.zoom { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+.media { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; object-fit: cover; }
+.tag { position: absolute; background: #fff; border-radius: 16px; padding: 16px 24px 16px 26px; box-shadow: 0 0 0 1.5px rgba(12,45,41,.12), 0 24px 48px -20px rgba(12,45,41,.45); border-left: 8px solid #7DDCBF; white-space: nowrap; }
+.tag b { display: block; font-family: 'Familjen Grotesk', sans-serif; font-size: 32px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; }
+.tag span { display: block; font-size: 28px; color: #3D5C56; margin-top: 4px; }
+.tag .mono { font-size: 28px; color: #1B6B5F; }
+.tag.ink { background: #0C2D29; color: #EEF4F1; border-left-color: #7DDCBF; }
+.tag.ink span { color: #A0C0B7; }
+.tag.ink .mono { color: #7DDCBF; }
+.hl { position: absolute; border: 4px solid #1B6B5F; border-radius: 14px; box-shadow: 0 0 0 6px rgba(125,220,191,.45); }
+#pi-col { position: absolute; left: 190px; top: 200px; width: 780px; }
+#pi-h { font-size: 88px; font-weight: 700; letter-spacing: -.045em; line-height: 1; margin-bottom: 34px; }
+.pl { font-size: 40px; font-weight: 700; margin-top: 18px; opacity: 0; }
+.pl.big b { font-size: 76px; color: #1B6B5F; letter-spacing: -.04em; margin-right: 8px; }
+.pl i { font-style: normal; color: #1B6B5F; margin-right: 14px; }
+.nx { display: inline-block; margin-top: 46px; font-size: 28px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #3D5C56; border-bottom: 5px solid #7DDCBF; padding-bottom: 4px; opacity: 0; }
+#pi-cap { position: absolute; left: 1000px; top: 700px; width: 760px; text-align: center; font-size: 28px; color: #3D5C56; opacity: 0; }</style>
+  <div id="root" data-composition-id="pitch" data-width="1920" data-height="1080" data-start="0" data-duration="16.701">
+    <div class="glow"></div><div class="ringbg"></div>
+    <div id="pi-col">
+      <h2 class="disp" id="pi-h"><span class="w">Layaway,</span> <span class="w">not</span> <span class="w">credit.</span></h2>
+      <div class="pl" id="pi-l1">No loans. No credit check.</div>
+      <div class="pl" id="pi-l2">Merchants get a new way to sell.</div>
+      <div class="pl big" id="pi-l3"><b class="disp">1%</b> of each completed plan</div>
+      <div class="nx" id="pi-nx">Next</div>
+      <div class="pl" id="pi-l4"><i>→</i>Lender pool: the item on day one</div>
+      <div class="pl" id="pi-l5"><i>→</i>Paymaster: no gas needed</div>
+    </div>
+    <div class="win" id="pi-win" style="left:1000px;top:250px;width:760px;height:428px" data-layout-allow-overflow><div class="zoom" id="pi-z">
+      <video id="pi-v0" class="clip media" src="assets/footage/landing.mp4" data-start="0.2" data-duration="16.501" data-media-start="0.3" data-playback-rate="1.376" data-track-index="17" muted playsinline></video>
+    </div></div>
+    <div id="pi-cap">layby-pay.vercel.app, live</div>
+  </div>
+  <script>
+const tl = gsap.timeline({ paused: true });
+const words = (sel, at) => tl.fromTo(sel + ' .w', { opacity: 0, filter: 'blur(6px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.14, stagger: 0.07, ease: 'power2.out' }, at);
+const rise = (sel, at, d) => tl.fromTo(sel, { opacity: 0, y: 36 }, { opacity: 1, y: 0, duration: d || 0.55, ease: 'expo.out' }, at);
+const pop = (sel, at) => tl.fromTo(sel, { opacity: 0, scale: 0.92 }, { opacity: 1, scale: 1, duration: 0.45, ease: 'back.out(1.6)' }, at);
+const fade = (sel, at, d) => tl.fromTo(sel, { opacity: 0 }, { opacity: 1, duration: d || 0.25, ease: 'none' }, at);
+const hide = (sel, at, d) => tl.to(sel, { opacity: 0, filter: 'blur(6px)', duration: d || 0.2, ease: 'power2.in' }, at);
+const slide = (sel, at) => tl.fromTo(sel, { opacity: 0, x: 40 }, { opacity: 1, x: 0, duration: 0.5, ease: 'expo.out' }, at);
+
+
+words('#pi-h', 0.25);
+tl.set('#pi-z', { transformOrigin: '0px 0px', scale: 0.528, x: -126.667, y: 0 }, 0);
+tl.fromTo('#pi-win', { opacity: 0, x: 60 }, { opacity: 1, x: 0, duration: 0.7, ease: 'expo.out' }, 0.2);
+fade('#pi-cap', 0.8, 0.3);
+rise('#pi-l1', 2.355);
+rise('#pi-l2', 4.114);
+rise('#pi-l3', 6.264);
+rise('#pi-nx', 9.551);
+rise('#pi-l4', 9.801);
+rise('#pi-l5', 13.56);
+
+    window.__timelines["pitch"] = tl;
+  </script>
+</template>

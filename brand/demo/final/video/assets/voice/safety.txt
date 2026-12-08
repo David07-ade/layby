@@ -1,0 +1,1 @@
+So what could go wrong? A payment can't be taken early, or twice. If Ada runs out of money, the plan ends after a grace period: she gets back what she paid, minus a small restocking fee, and the pass goes back to the shop. She can cancel, or stop every future payment, whenever she likes.
