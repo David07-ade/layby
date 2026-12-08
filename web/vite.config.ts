@@ -11,7 +11,7 @@ export default defineConfig({
       output: {
         manualChunks: {
           web3: ["viem", "wagmi", "@tanstack/react-query"],
-          ui: ["framer-motion", "embla-carousel-react", "@radix-ui/react-dialog", "@radix-ui/react-tooltip", "qrcode.react"],
+          ui: ["framer-motion", "embla-carousel-react", "embla-carousel-wheel-gestures", "@radix-ui/react-dialog", "@radix-ui/react-tooltip", "qrcode.react"],
         },
       },
     },
