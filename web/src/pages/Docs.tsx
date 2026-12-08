@@ -276,7 +276,7 @@ export function Docs() {
                 </span>
               </div>
               <p className="text-sm text-soft">{c.what}</p>
-              <a className="link mt-2 block break-all font-mono text-[0.8rem] text-sea" href={addrUrl(c.addr)} target="_blank" rel="noreferrer">
+              <a className="link mt-1 flex min-h-[40px] items-center break-all font-mono text-[0.8rem] text-sea" href={addrUrl(c.addr)} target="_blank" rel="noreferrer">
                 {c.addr}
               </a>
               {c.verified && (
