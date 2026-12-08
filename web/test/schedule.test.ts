@@ -1,9 +1,9 @@
 // Schedule maths: must equal Layby.amountOf / windowOf / _unwind and the old site's schedule.js.
 import { describe, expect, it } from "vitest";
 import { createRequire } from "node:module";
-import { amountOf, maxSigning, nowAt, refundOf, rows, windowOf } from "../src/lib/schedule";
+import { amountOf, markStopped, maxSigning, nowAt, refundOf, rows, windowOf } from "../src/lib/schedule";
 import { duration, parseUnits, planSummary, units } from "../src/lib/format";
-import { checkoutAccountBatch, payNowBatch, PAY_NEXT_SELECTOR } from "../src/lib/txplan";
+import { checkoutAccountBatch, payNowBatch, PAY_NEXT_SELECTOR, topUpDefault } from "../src/lib/txplan";
 import { decodeFunctionData } from "viem";
 import { laybyAbi } from "../src/abi/layby";
 import { tokenAbi } from "../src/abi/token";
@@ -101,5 +101,35 @@ describe("smart-account batches", () => {
     const b = payNowBatch({ token, layby, id: 2n, amount: 5n, allowance: 2n });
     expect(b.approve).toBe(7n);
     expect(b.targets).toEqual([token, layby]);
+  });
+});
+
+describe("stopped plans", () => {
+  it("marks unpaid open payments as stopped and leaves the rest", () => {
+    const l = { price: 20_000_000n, downBps: 2500, count: 3, interval: 120, grace: 120 };
+    const start = 1_000_000;
+    // payment 1 paid, payment 2 in its window, payment 3 upcoming
+    const rs = rows(l, { start, status: 2, paidCount: 1 }, start + 250);
+    expect(rs.map((r) => r.state)).toEqual(["paid", "paid", "grace", "upcoming"]);
+    const st = markStopped(rs);
+    expect(st.map((r) => r.state)).toEqual(["paid", "paid", "stopped", "stopped"]);
+    expect(st.map((r) => r.amount)).toEqual(rs.map((r) => r.amount));
+    // a missed payment stays missed
+    const late = rows(l, { start, status: 2, paidCount: 1 }, start + 400);
+    expect(markStopped(late)[2].state).toBe("missed");
+  });
+});
+
+describe("smart-account top-up default", () => {
+  const U = (x: number) => BigInt(Math.round(x * 1e6));
+  it("suggests 1 tUSD8 with no plan in mind, capped by the wallet", () => {
+    expect(topUpDefault(U(50), null, 0n)).toBe(U(1));
+    expect(topUpDefault(U(0.4), null, 0n)).toBe(U(0.4));
+    expect(topUpDefault(0n, null, 0n)).toBe(0n);
+  });
+  it("suggests what a plan still needs in the account", () => {
+    expect(topUpDefault(U(10), U(0.2), U(0.05))).toBe(U(0.15));
+    expect(topUpDefault(U(10), U(0.2), U(0.5))).toBe(U(0.2)); // already enough: another plan's worth
+    expect(topUpDefault(U(0.1), U(0.2), 0n)).toBe(U(0.1)); // never more than the wallet holds
   });
 });

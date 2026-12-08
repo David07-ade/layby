@@ -58,3 +58,14 @@ export function checkoutAccountBatch(o: {
   }
   return { targets, datas, approve, session };
 }
+
+/**
+ * Suggested "Add tUSD8" amount for a smart account: what a plan still needs there (its price minus what the
+ * account holds, or the whole price if it already holds enough for another), or 1 tUSD8 with no plan in mind,
+ * never more than the wallet holds.
+ */
+export function topUpDefault(wallet: bigint, price: bigint | null, accountBalance: bigint): bigint {
+  const one = 1_000_000n;
+  const need = price == null ? one : price > accountBalance ? price - accountBalance : price;
+  return wallet < need ? wallet : need;
+}

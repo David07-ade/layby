@@ -43,6 +43,12 @@ export function useAction() {
   };
   const patch = (i: number, p: Partial<Step>) => set(stepsRef.current.map((s, j) => (j === i ? { ...s, ...p } : s)));
 
+  // Refetch in the background: the action is finished once its receipt is in, and a slow or failing refetch
+  // (a network blip) must never keep the button busy.
+  const refresh = () => {
+    qc.invalidateQueries().catch(() => undefined);
+  };
+
   const run = useCallback(
     async (fn: (L: Steps) => Promise<unknown>, opts: { done?: string; ctx?: () => ErrCtx } = {}): Promise<ActionResult> => {
       set([]);
@@ -92,13 +98,13 @@ export function useAction() {
       try {
         await fn(L);
         if (opts.done) toasts.push({ kind: "ok", title: opts.done });
-        await qc.invalidateQueries();
+        refresh();
         return { ok: true, txs };
       } catch (e) {
         const msg = friendly(e, opts.ctx?.());
         setError(msg);
         toasts.push({ kind: "error", title: "Not done", body: msg });
-        await qc.invalidateQueries();
+        refresh();
         return { ok: false, error: msg, txs };
       } finally {
         setBusy(false);

@@ -229,7 +229,7 @@ export function ItemPage() {
           {me && way === "account" && acctProblem && (
             <p className="mt-4 text-sm font-bold text-brick">
               {acctProblem}{" "}
-              <Link className="link" to="/account">
+              <Link className="link" to={`/account?for=${it.id}`}>
                 Go to Account
               </Link>
             </p>

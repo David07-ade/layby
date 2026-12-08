@@ -14,6 +14,7 @@ const STATE_TEXT: Record<Row["state"], string> = {
   grace: "Due now",
   missed: "Missed",
   void: "Not charged",
+  stopped: "Stopped",
 };
 
 function Station({ r, size }: { r: Row; size: "sm" | "lg" }) {
@@ -48,6 +49,8 @@ function Station({ r, size }: { r: Row; size: "sm" | "lg" }) {
       );
     case "now":
       return <span className={`${base} bg-sea ring-4 ring-sea/20`} />;
+    case "stopped":
+      return <span className={`${base} border-2 border-dashed border-brick/60 bg-surface`} />;
     case "void":
       return <span className={`${base} border-2 border-dashed border-line/30 bg-bg`} />;
     default:
@@ -107,7 +110,7 @@ export function MiniRail({ rows, progress, released, ended, label }: RailProps) 
 const LABEL_W = 112; // px, matches w-28
 
 function stateTone(r: Row) {
-  return r.state === "missed" ? "text-brick" : r.state === "grace" ? "text-honey" : r.state === "paid" ? "text-sea" : "text-soft";
+  return r.state === "missed" || r.state === "stopped" ? "text-brick" : r.state === "grace" ? "text-honey" : r.state === "paid" ? "text-sea" : "text-soft";
 }
 
 function StateText({ r, link }: { r: Row; link?: boolean }) {
@@ -239,9 +242,9 @@ export function Rail({ rows, progress, showNow, released, ended, endText }: Rail
               <p className="font-display text-lg font-semibold">{units(r.amount)}</p>
             </div>
             <p className="text-sm text-soft">
-              {r.k === 0 ? "Taken at checkout" : `${r.state === "paid" ? "Due" : "Taken from"} ${when(r.validAfter)}${grace ? `, window open ${duration(grace)}` : ""}`}
+              {r.k === 0 ? "Taken at checkout" : `${r.state === "paid" ? "Due" : r.state === "stopped" ? "Was due" : "Taken from"} ${when(r.validAfter)}${grace ? `, window open ${duration(grace)}` : ""}`}
               {". "}
-              <span className={`font-bold ${r.state === "missed" ? "text-brick" : r.state === "grace" ? "text-honey" : r.state === "paid" ? "text-sea" : ""}`}>{STATE_TEXT[r.state]}</span>
+              <span className={`font-bold ${r.state === "missed" || r.state === "stopped" ? "text-brick" : r.state === "grace" ? "text-honey" : r.state === "paid" ? "text-sea" : ""}`}>{STATE_TEXT[r.state]}</span>
               {r.tx && isRealTx(r.tx) && (
                 <>
                   {" "}

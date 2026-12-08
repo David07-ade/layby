@@ -1,11 +1,12 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
 import { useApp } from "../app/AppContext";
-import { useBalance, useSmartAccount } from "../app/queries";
+import { useBalance, useItem, useSmartAccount } from "../app/queries";
 import { useAction } from "../app/useAction";
 import { MIN_ACCOUNT_GAS } from "../lib/config";
-import { parseUnits, short, unitsShort, when, tok } from "../lib/format";
+import { parseUnits, short, unitsShort, units, when, tok } from "../lib/format";
+import { topUpDefault } from "../lib/txplan";
 import type { SessionRow } from "../lib/api/types";
 import { AddressLink, CopyButton, Empty, Money, PageHead, Skeleton, Tip } from "../components/ui";
 import { StepList } from "../components/StepList";
@@ -16,7 +17,19 @@ export function AccountPage() {
   const acct = useSmartAccount();
   const bal = useBalance();
   const action = useAction();
-  const [amount, setAmount] = useState("50");
+  // "?for=<item id>" comes from checkout: suggest what that plan still needs
+  const [params] = useSearchParams();
+  const forId = Number(params.get("for") || 0);
+  const forItem = useItem(forId);
+  const [amount, setAmount] = useState("");
+  const [touched, setTouched] = useState(false);
+  useEffect(() => {
+    // suggest an amount once the balances are known, unless the visitor has typed one
+    if (touched || !bal.data || !acct.data) return;
+    if (forId && forItem.isLoading) return;
+    const v = topUpDefault(bal.data.token, forItem.data?.listing.price ?? null, acct.data.balance);
+    setAmount(v > 0n ? units(v).replace(/,/g, "") : "");
+  }, [touched, bal.data, acct.data, forId, forItem.isLoading, forItem.data]);
   const [gas, setGas] = useState("0.05");
   const [revoke, setRevoke] = useState<SessionRow | null>(null);
   const [qr, setQr] = useState(false);
@@ -51,12 +64,22 @@ export function AccountPage() {
     );
 
   const a = acct.data;
+  const wallet = bal.data?.token ?? 0n;
   const lowGas = a.gas < MIN_ACCOUNT_GAS;
   const active = a.sessions.filter((s) => s.active);
   const past = a.sessions.filter((s) => !s.active);
 
+  let fundErr: string | null = null;
+  try {
+    const v = amount.trim() ? parseUnits(amount, 6) : 0n;
+    if (amount.trim() && v <= 0n) fundErr = "Enter an amount above zero.";
+    else if (bal.data && v > wallet) fundErr = `That's more than the ${tok(wallet)} in your wallet.`;
+  } catch (e) {
+    fundErr = (e as Error).message;
+  }
   const fund = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (fundErr || !amount.trim()) return;
     await action.run(async (L) => api.fundAccount(L, a.address, parseUnits(amount, 6)), { done: "tUSD8 added to your smart account" });
   };
   const fundGas = async (e: React.FormEvent) => {
@@ -118,9 +141,33 @@ export function AccountPage() {
             <p className="mt-1 text-sm text-soft">Move tUSD8 from your wallet. A plan paid from the account needs its full price there at checkout.</p>
             <label className="mt-4 block">
               <span className="label">Amount in tUSD8</span>
-              <input className="field" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+              <input
+                className="field"
+                inputMode="decimal"
+                value={amount}
+                aria-invalid={!!fundErr}
+                onChange={(e) => {
+                  setTouched(true);
+                  setAmount(e.target.value);
+                }}
+              />
             </label>
-            <button className="btn-primary mt-4" type="submit" disabled={action.busy}>
+            <p className={`mt-1.5 text-sm ${fundErr ? "font-bold text-brick" : "text-soft"}`} role={fundErr ? "alert" : undefined}>
+              {fundErr || (bal.data ? `Your wallet has ${tok(wallet)}.` : " ")}{" "}
+              {bal.data && wallet > 0n && (
+                <button
+                  type="button"
+                  className="link inline-flex min-h-[40px] items-center font-bold text-sea"
+                  onClick={() => {
+                    setTouched(true);
+                    setAmount(units(wallet).replace(/,/g, ""));
+                  }}
+                >
+                  Use all of it
+                </button>
+              )}
+            </p>
+            <button className="btn-primary mt-3" type="submit" disabled={action.busy || !!fundErr || !amount.trim()}>
               Add tUSD8
             </button>
           </form>

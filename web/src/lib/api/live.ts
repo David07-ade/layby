@@ -8,6 +8,7 @@ import {
   numberToHex,
   pad,
   parseEther,
+  toEventSelector,
   type Address,
   type Hex,
   type Log,
@@ -22,7 +23,7 @@ import { accountAbi } from "../../abi/account";
 import { factoryAbi } from "../../abi/factory";
 import { demoPassAbi } from "../../abi/demoPass";
 import { CFG, aevum } from "../config";
-import { createClock, blockAtOrBefore, chunkRanges, planScanTime, pool, approveTarget } from "../chaintime";
+import { createClock, blockLowerBound, chunkRanges, planScanTime, pool, approveTarget } from "../chaintime";
 import { maxSigning, windowOf, refundOf, type Listing, type Plan } from "../schedule";
 import { authTypedData, CANCEL_TYPES, domainOf, splitSig, type LaybyReader, type TokenReader, type Sig } from "../sign";
 import { checkoutAccountBatch, payNowBatch } from "../txplan";
@@ -34,6 +35,10 @@ const ZERO = "0x0000000000000000000000000000000000000000";
 const SCAN_PARALLEL = 6;
 const PLAN_EVENTS = new Set(["PlanStarted", "Paid", "PaidOff", "Foreclosed", "Cancelled"]);
 const FINAL_EVENTS = new Set(["PaidOff", "Foreclosed", "Cancelled"]);
+/** topic0 of the settlement events, to stop a history scan early */
+const FINAL_TOPICS = new Set(
+  laybyAbi.filter((x) => x.type === "event" && FINAL_EVENTS.has(x.name)).map((x) => toEventSelector(x as never).toLowerCase()),
+);
 
 export type Wallet = WalletClient<Transport, Chain, Account>;
 
@@ -113,16 +118,23 @@ export function createLiveApi(getWallet: () => Promise<Wallet>): Api {
         if (c.to === null) {
           const start = Number((await rLayby<Plan>("plan", [BigInt(id)])).start);
           if (!start) return c.events;
-          c.to = (await blockAtOrBefore(planScanTime(start), latest, getBlockN, CFG.deployBlock)) - 1;
+          c.to = (await blockLowerBound(planScanTime(start), latest, getBlockN, CFG.deployBlock)) - 1;
+          saveCached(id, c); // the start block is remembered even if the scan below is interrupted
         }
         const topic = pad(numberToHex(id), { size: 32 });
         const ranges = chunkRanges(c.to + 1, Number(latest.number));
-        const batches = await pool(ranges, SCAN_PARALLEL, ([a, b]) =>
-          publicClient.request({
-            method: "eth_getLogs",
-            params: [{ address: CFG.layby, topics: [null, topic], fromBlock: numberToHex(a), toBlock: numberToHex(b) }],
-          }) as Promise<Log[]>,
-        );
+        // scan forwards a few chunks at a time and stop once the plan has settled: nothing follows that
+        const batches: Log[][] = [];
+        for (let i = 0; i < ranges.length; i += SCAN_PARALLEL) {
+          const part = await pool(ranges.slice(i, i + SCAN_PARALLEL), SCAN_PARALLEL, ([a, b]) =>
+            publicClient.request({
+              method: "eth_getLogs",
+              params: [{ address: CFG.layby, topics: [null, topic], fromBlock: numberToHex(a), toBlock: numberToHex(b) }],
+            }) as Promise<Log[]>,
+          );
+          batches.push(...part);
+          if (part.some((logs) => logs.some((l) => FINAL_TOPICS.has(String(l.topics[0]).toLowerCase())))) break;
+        }
         const fresh: PlanEvent[] = [];
         for (const logs of batches) {
           for (const log of logs) {

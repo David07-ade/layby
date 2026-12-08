@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { useApp } from "../app/AppContext";
 import { useAccountAddress, useEvents, useItem, useNow, useSmartAccount } from "../app/queries";
 import { useAction } from "../app/useAction";
-import { rows, nowAt, refundOf } from "../lib/schedule";
+import { rows, nowAt, refundOf, markStopped } from "../lib/schedule";
 import { planSummary, statusName, tok, when, same, units } from "../lib/format";
 import type { Item, Steps } from "../lib/api/types";
 import { Rail } from "../components/Rail";
@@ -67,6 +67,8 @@ export function PlanPage() {
   const { refund, restock } = refundOf(l, p.paid);
   const settleEv = (ev.data || []).find((e) => e.name === "Foreclosed" || e.name === "Cancelled");
   const stopped = active && it.stopped;
+  // what the timeline shows: once future payments are stopped, nothing more will be collected
+  const shown = stopped ? markStopped(rs) : rs;
   const key = active && p.mode === 1 && same(acctAddr.data, p.buyer) ? acct.data?.sessions.find((s) => s.active && s.session.planId === id) : undefined;
   const ctx = () => ({ deadline: next ? when(next.validBefore) : undefined });
 
@@ -208,7 +210,15 @@ export function PlanPage() {
           <Money v={left} size="lg" />
         </Fact>
         <div className="card col-span-2 flex items-center gap-4 p-5 md:col-span-1">
-          {active && next ? (
+          {stopped && next && next.state !== "missed" ? (
+            <div>
+              <p className="text-sm text-soft">Next payment</p>
+              <p className="font-display text-lg font-semibold text-brick">Payments stopped</p>
+              <p className="text-sm text-soft">
+                This plan will end after the grace period, on {when(next.validBefore)}. You can still pay {tok(next.amount)} by hand before then.
+              </p>
+            </div>
+          ) : active && next ? (
             <>
               <CountdownRing from={ringFrom} to={ringTo} now={now} size={96} tone={next.state as "upcoming" | "grace" | "missed"} caption={next.state === "upcoming" ? "until due" : next.state === "grace" ? "to pay" : "closed"} />
               <div className="min-w-0">
@@ -231,7 +241,7 @@ export function PlanPage() {
           Timeline
         </h2>
         <Rail
-          rows={rs}
+          rows={shown}
           progress={active ? nowAt(l, p, now) : rs[Math.min(p.paidCount, l.count)].at}
           showNow={active}
           released={st === "PaidOff"}

@@ -102,6 +102,32 @@ export async function blockAtOrBefore(
   return lo;
 }
 
+/**
+ * A block at or before `ts`, found cheaply: guess from about one block per second, then step back until the
+ * guess is not later than ts. It needn't be the highest such block, only a safe place to start a log scan,
+ * so it usually costs one or two block reads instead of a full binary search.
+ */
+export async function blockLowerBound(
+  ts: number,
+  latest: BlockLike,
+  getBlock: (n: number) => Promise<BlockLike>,
+  floor = 0,
+): Promise<number> {
+  ts = Number(ts);
+  floor = Number(floor);
+  const top = Number(latest.number);
+  if (Number(latest.timestamp) <= ts) return top;
+  let guess = Math.max(floor, top - Math.ceil(Number(latest.timestamp) - ts));
+  for (let step = 600; guess > floor; step *= 2) {
+    const b = await getBlock(guess);
+    const over = Number(b.timestamp) - ts;
+    if (over <= 0) return guess;
+    // overshoot in seconds plus a margin, at least the doubling step
+    guess = Math.max(floor, guess - Math.max(step, Math.ceil(over * 1.5)));
+  }
+  return floor;
+}
+
 /** First time worth scanning for a plan's events: PlanStarted can be up to START_SLACK before `start`. */
 export const planScanTime = (start: number) => Number(start) - START_SLACK - 60;
 

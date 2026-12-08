@@ -1,6 +1,6 @@
 // Chain time and scan helpers, ported from tests/site/chaintime.test.js semantics.
 import { describe, expect, it } from "vitest";
-import { approveTarget, blockAtOrBefore, chunkRanges, createClock, planScanTime, pool } from "../src/lib/chaintime";
+import { approveTarget, blockAtOrBefore, blockLowerBound, chunkRanges, createClock, planScanTime, pool } from "../src/lib/chaintime";
 
 describe("chain time", () => {
   it("corrects a fast local clock to chain time", async () => {
@@ -58,6 +58,24 @@ describe("log scanning", () => {
     expect(await blockAtOrBefore(3000, latest, getBlock)).toBe(1000);
     expect(await blockAtOrBefore(20000, latest, getBlock)).toBe(5000);
     expect(await blockAtOrBefore(500, latest, getBlock, 100)).toBe(100);
+  });
+
+  it("blockLowerBound returns a safe start block in a couple of reads", async () => {
+    // exactly 1 block a second: the first guess is right
+    let reads = 0;
+    const one = async (n: number) => (reads++, { number: n, timestamp: 1_000_000 + n });
+    expect(await blockLowerBound(1_080_000, { number: 100_000, timestamp: 1_100_000 }, one)).toBe(80_000);
+    expect(reads).toBe(1);
+    // blocks faster than 1/s: the guess overshoots, steps back once, still at or before ts
+    reads = 0;
+    const fast = async (n: number) => (reads++, { number: n, timestamp: 1_000_000 + Math.floor(n * 0.8) });
+    const b = await blockLowerBound(1_060_000, { number: 100_000, timestamp: 1_080_000 }, fast);
+    expect(1_000_000 + Math.floor(b * 0.8)).toBeLessThanOrEqual(1_060_000);
+    expect(b).toBeGreaterThan(70_000);
+    expect(reads).toBeLessThanOrEqual(3);
+    // never below the floor, and the latest block when ts is in the future
+    expect(await blockLowerBound(10, { number: 100_000, timestamp: 1_100_000 }, one, 5_000)).toBe(5_000);
+    expect(await blockLowerBound(2_000_000, { number: 100_000, timestamp: 1_100_000 }, one)).toBe(100_000);
   });
 
   it("starts a plan scan a minute before the start slack", () => {

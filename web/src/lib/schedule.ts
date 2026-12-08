@@ -25,7 +25,7 @@ export interface Plan {
   paid: bigint;
 }
 
-export type RowState = "now" | "paid" | "upcoming" | "grace" | "missed" | "void";
+export type RowState = "now" | "paid" | "upcoming" | "grace" | "missed" | "void" | "stopped";
 
 export interface Row {
   k: number;
@@ -95,6 +95,15 @@ export function rows(
     });
   }
   return out;
+}
+
+/**
+ * After "Stop future payments" (every remaining authorisation cancelled on the token), unpaid payments whose
+ * window hasn't closed can no longer be collected: show them as stopped. Paid, missed and void rows keep
+ * their state. The buyer can still pay the next one by hand until its window closes.
+ */
+export function markStopped(rs: Row[]): Row[] {
+  return rs.map((r) => (r.state === "upcoming" || r.state === "grace" ? { ...r, state: "stopped" as const } : r));
 }
 
 /** Where "now" sits along the timeline, 0..1. */
