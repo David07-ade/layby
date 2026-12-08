@@ -6,7 +6,7 @@ A merchant lists a ticket, licence, course seat or game item as an ERC-721 token
 
 Built for the Aevum Builder Challenge #1. MIT licence. Testnet only.
 
-- **Live app:** https://site-one-vert-27.vercel.app (add `?demo=1` to explore without a wallet)
+- **Live app:** https://layby-pay.vercel.app (add `?demo=1` to explore without a wallet)
 - Deeper design notes, API examples and the collector's decision rules: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - Third-party code and licences: [NOTICE](NOTICE)
 
@@ -477,7 +477,7 @@ npm run build                        # type check and production build into web/
 
 Open the URL Vite prints. The wallet is asked to add or switch to Aevum (chain 44005) on connect. To look around without a wallet or deployed contracts, add `?demo=1`, which uses a local fixture. Pages: Home (the dashboard once a wallet is connected), Shop, Sell, Account, Plan, How it works (`/how`), FAQ (`/faq`), Docs (`/docs`) and Spec (`/spec`).
 
-Deploy to Vercel with the project root set to `web/`; `web/vercel.json` sets the build, output folder and the single-page rewrite. The live app is at https://site-one-vert-27.vercel.app.
+Deploy to Vercel with the project root set to `web/`; `web/vercel.json` sets the build, output folder and the single-page rewrite. The live app is at https://layby-pay.vercel.app.
 
 The earlier static version in `site/` is kept for reference and shares the same contracts. It needs no build: fill in `site/config.js` and serve the folder with any static host, for example `npx --yes http-server site -p 8080`.
 

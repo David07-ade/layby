@@ -315,7 +315,7 @@ Calling the collector twice, or running two collectors, is safe. A second `colle
 
 ## Web app
 
-Live at https://site-one-vert-27.vercel.app. The app is in `web/`: React 18, Vite, TypeScript and Tailwind, with wagmi v2 and viem for the wallet and chain, Framer Motion and Embla for motion and carousels. Pages are in `web/src/pages`, shared logic in `web/src/lib`, queries and wallet setup in `web/src/app`. Deploy it to Vercel with `web/vercel.json`; build with `npm run build` in `web/`, run locally with `npm ci && npm run dev`.
+Live at https://layby-pay.vercel.app. The app is in `web/`: React 18, Vite, TypeScript and Tailwind, with wagmi v2 and viem for the wallet and chain, Framer Motion and Embla for motion and carousels. Pages are in `web/src/pages`, shared logic in `web/src/lib`, queries and wallet setup in `web/src/app`. Deploy it to Vercel with `web/vercel.json`; build with `npm run build` in `web/`, run locally with `npm ci && npm run dev`.
 
 | Route | Page | What it does |
 |---|---|---|
