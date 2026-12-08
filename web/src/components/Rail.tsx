@@ -1,6 +1,8 @@
 // The payment rail: Layby's one memorable element. A track from checkout to hand-over; every payment is a
 // station placed at its real time; the fill shows how far the plan has come; the item waits at the end.
+import { useLayoutEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
+import { layoutLabels } from "./railLayout";
 import type { Row } from "../lib/schedule";
 import { units, when, duration } from "../lib/format";
 import { txUrl, isRealTx } from "../lib/config";
@@ -102,7 +104,43 @@ export function MiniRail({ rows, progress, released, ended, label }: RailProps) 
   );
 }
 
-/** Full rail: horizontal with labels on wide screens, a vertical timeline on phones. */
+const LABEL_W = 112; // px, matches w-28
+
+function stateTone(r: Row) {
+  return r.state === "missed" ? "text-brick" : r.state === "grace" ? "text-honey" : r.state === "paid" ? "text-sea" : "text-soft";
+}
+
+function StateText({ r, link }: { r: Row; link?: boolean }) {
+  if (r.tx && isRealTx(r.tx) && link)
+    return (
+      <a className="link" href={txUrl(r.tx)} target="_blank" rel="noreferrer" tabIndex={-1}>
+        {STATE_TEXT[r.state]}
+      </a>
+    );
+  return <>{STATE_TEXT[r.state]}</>;
+}
+
+/** Track width in px, kept up to date as the layout changes. */
+function useWidth<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [w, setW] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    setW(el.getBoundingClientRect().width);
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((es) => setW(es[0].contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, w] as const;
+}
+
+/**
+ * Full rail. Wide screens: a horizontal track with each payment at its real time. Its labels sit in one row,
+ * in two staggered rows when neighbours would touch, or in a grid under the track when there are too many
+ * for the width, so they never overlap. Phones get a vertical timeline, which is also the accessible version.
+ */
 export function Rail({ rows, progress, showNow, released, ended, endText }: RailProps) {
   const reduce = useReducedMotion();
   const n = rows.length - 1;
@@ -110,54 +148,83 @@ export function Rail({ rows, progress, showNow, released, ended, endText }: Rail
   const dateOf = (r: Row) => (r.k === 0 ? (r.state === "now" ? "Today" : "Down payment") : when(r.validAfter));
   const end = endText || (released ? "Item released to the buyer" : ended ? "Item back with the seller" : "Item released on the last payment");
   const grace = rows[1] ? rows[1].validBefore - rows[1].validAfter : 0;
+  const [trackRef, width] = useWidth<HTMLDivElement>();
+  const lay = layoutLabels(
+    rows.map((r) => r.at),
+    width,
+    LABEL_W,
+  );
+  const ease = [0.2, 0.7, 0.2, 1] as const;
 
   return (
     <div>
       {/* wide */}
       <div className="hidden md:block" aria-hidden>
-        <div className="relative mx-3 mr-14 h-10">
+        <div ref={trackRef} className={`relative mx-3 mr-14 h-10 ${showNow ? "mt-5" : ""}`}>
           <div className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-line/10" />
           <motion.div
-            className="absolute left-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-gradient-to-r from-mint to-mint"
+            className="absolute left-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-mint"
             initial={reduce ? false : { width: 0 }}
             animate={{ width: `${progress * 100}%` }}
-            transition={{ duration: 1.2, ease: [0.2, 0.7, 0.2, 1] }}
+            transition={{ duration: 1.2, ease }}
           />
           {showNow && (
-            <motion.div className="absolute top-0 bottom-0 w-0" initial={reduce ? false : { left: 0 }} animate={{ left: `${progress * 100}%` }} transition={{ duration: 1.2, ease: [0.2, 0.7, 0.2, 1] }}>
+            <motion.div className="absolute top-0 bottom-0 w-0" initial={reduce ? false : { left: 0 }} animate={{ left: `${progress * 100}%` }} transition={{ duration: 1.2, ease }}>
               <span className="absolute -top-5 -translate-x-1/2 whitespace-nowrap rounded bg-ink px-1.5 py-0.5 text-[11px] font-bold text-bg">Now</span>
               <span className="absolute top-0 bottom-0 w-[2px] -translate-x-1/2 bg-ink" />
             </motion.div>
           )}
-          {rows.map((r) => (
-            <span key={r.k} className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2" style={{ left: `${r.at * 100}%` }}>
+          {rows.map((r, i) => (
+            <motion.span
+              key={r.k}
+              className="absolute top-1/2 -ml-3 -mt-3"
+              style={{ left: `${r.at * 100}%` }}
+              initial={reduce ? false : { scale: 0.4, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ duration: 0.35, delay: reduce ? 0 : 0.15 + i * 0.07, ease }}
+            >
               <Station r={r} size="lg" />
-            </span>
+            </motion.span>
           ))}
           <span className="absolute -right-12 top-1/2 -translate-y-1/2">
             <EndCap released={released} ended={ended} size="lg" />
           </span>
         </div>
-        <div className="relative mx-3 mr-14 mt-3 h-[4.5rem]">
-          {rows.map((r, i) => {
-            const align = i === 0 ? "left-0 text-left" : i === n ? "-translate-x-full text-right" : "-translate-x-1/2 text-center";
-            return (
-              <div key={r.k} className={`absolute top-0 w-36 ${align}`} style={i === 0 ? undefined : { left: `${r.at * 100}%` }}>
-                <p className="font-display text-lg font-semibold leading-tight">{units(r.amount)}</p>
+
+        {width > 0 && lay.mode !== "grid" && (
+          <div className={`relative mx-3 mr-14 mt-3 ${lay.mode === "two" ? "h-[9.25rem]" : "h-[4.5rem]"}`}>
+            {rows.map((r, i) => {
+              const a = lay.align[i];
+              return (
+                <div
+                  key={r.k}
+                  className={`absolute w-28 ${a === "start" ? "text-left" : a === "end" ? "text-right" : "text-center"}`}
+                  style={{ left: lay.left[i], top: lay.mode === "two" && i % 2 === 1 ? "4.75rem" : 0 }}
+                >
+                  <p className="font-display text-lg font-semibold leading-snug">{units(r.amount)}</p>
+                  <p className="text-xs text-soft">{dateOf(r)}</p>
+                  <p className={`text-xs font-bold ${stateTone(r)}`}>
+                    <StateText r={r} link />
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {width > 0 && lay.mode === "grid" && (
+          <ol className="mt-5 grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-2">
+            {rows.map((r) => (
+              <li key={r.k} className="rounded-md border border-line/10 bg-surface/60 px-3 py-2">
+                <p className="text-xs text-soft">{r.k === 0 ? "Down payment" : `Payment ${r.k}`}</p>
+                <p className="font-display font-semibold leading-snug">{units(r.amount)}</p>
                 <p className="text-xs text-soft">{dateOf(r)}</p>
-                <p className={`text-xs font-bold ${r.state === "missed" ? "text-brick" : r.state === "grace" ? "text-honey" : r.state === "paid" ? "text-sea" : "text-soft"}`}>
-                  {r.tx && isRealTx(r.tx) ? (
-                    <a className="link pointer-events-auto" href={txUrl(r.tx)} target="_blank" rel="noreferrer" tabIndex={-1}>
-                      {STATE_TEXT[r.state]}
-                    </a>
-                  ) : (
-                    STATE_TEXT[r.state]
-                  )}
+                <p className={`text-xs font-bold ${stateTone(r)}`}>
+                  <StateText r={r} link />
                 </p>
-              </div>
-            );
-          })}
-        </div>
+              </li>
+            ))}
+          </ol>
+        )}
       </div>
 
       {/* phones, and the accessible version everywhere */}
