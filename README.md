@@ -6,6 +6,7 @@ A merchant lists a ticket, licence, course seat or game item as an ERC-721 token
 
 Built for the Aevum Builder Challenge #1. MIT licence. Testnet only.
 
+- **Live app:** https://site-one-vert-27.vercel.app (add `?demo=1` to explore without a wallet)
 - Deeper design notes, API examples and the collector's decision rules: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - Third-party code and licences: [NOTICE](NOTICE)
 
@@ -78,7 +79,7 @@ These come from `deployments/aevum.json`, written by `scripts/deploy.js`.
 
 ```mermaid
 flowchart LR
-  subgraph Browser["Static site (site/, ethers v6)"]
+  subgraph Browser["Web app (web/, React and wagmi v2 with viem)"]
     Shop["Shop and checkout"]
     Plans["My plans and plan page"]
     Sell["Merchant: mint and list"]
@@ -240,10 +241,10 @@ Each payment `k` has a fixed amount, window and nonce, all computed by the contr
 | `validBefore` | `start + 3600` | `validAfter + grace` |
 | `nonce` | `keccak256(abi.encode(chainid, layby, id, k))` | same |
 
-The site builds the typed data with `site/lib/sign.js`, which reads the domain from the token and refuses to prompt if it doesn't match the token's `DOMAIN_SEPARATOR()`:
+The app builds the typed data with `web/src/lib/sign.ts` (a TypeScript port of the earlier `site/lib/sign.js`; `web/test/sign.test.ts` proves the two produce byte-identical typed data). It reads the domain from the token and refuses to prompt if it doesn't match the token's `DOMAIN_SEPARATOR()`:
 
 ```js
-// site/lib/sign.js (works in Node and the browser)
+// web/src/lib/sign.ts (ethers-style sketch of the same typed data; the site/lib/sign.js original works in Node and the browser)
 const domain = { name: await token.name(), version: "2", chainId, verifyingContract: tokenAddress };
 const types = { ReceiveWithAuthorization: [
   { name: "from", type: "address" }, { name: "to", type: "address" },
@@ -387,7 +388,7 @@ Scripts never print private keys, only addresses.
 
 ## Reproduce it step by step
 
-Requirements: Node 22 or later, npm, git. A browser wallet (MetaMask, OKX Wallet or similar) for the site. Nothing else is installed globally.
+Requirements: Node 22 or later, npm, git. A browser wallet (MetaMask, OKX Wallet or similar) for the web app. Nothing else is installed globally.
 
 ### 1. Install and run the tests (no keys, no network)
 
@@ -396,9 +397,15 @@ git clone https://github.com/David07-ade/layby layby && cd layby
 npm ci
 npm test                 # contracts: Layby, LaybyAccount, MockUSD8, DemoPass (Hardhat, local)
 npm run test:collector   # collector decision, retry, scan and UserOp logic (node --test)
-npm run test:site        # site formatting, schedule maths and error messages (node --test)
+npm run test:site        # earlier static site's helpers (node --test)
 npx hardhat test collector/test/collector.hh.js   # collector against real contracts on local Hardhat
+
+cd web && npm ci
+npx tsc --noEmit         # type check
+npx vitest run           # web helpers, including sign.test.ts (its TypeScript port of the signing code produces byte-identical typed data to `site/lib/sign.js`)
 ```
+
+Two more web checks need a built or running app. `web/e2e/visual.mjs` is a layout pass over every route (run `npx vite preview --port 4196`, then `BASE=http://localhost:4196 node e2e/visual.mjs <outDir>` from `web/`). `web/e2e/live` is a Playwright suite that drives every write path on Aevum with a scripted wallet (see [Live runs](#live-runs)). CI (`.github/workflows/ci.yml`) runs the contract, collector and site tests plus, for `web/`, `tsc --noEmit`, `vitest run` and `npm run build`.
 
 `npm test` reports some tests as pending. Those are the fork suites, which only run under `FORK=1` (next step).
 
@@ -431,7 +438,7 @@ npx hardhat run scripts/verify.js --network aevum   # verifies on Blockscout
 
 `deploy.js` writes `deployments/aevum.json` (`chainId`, `layby`, `demoPass`, `token`, `feeRecipient`, `feeBps`, `entryPoint`, `deployBlock`). It refuses any chain other than 44005 or local Hardhat. On `--network hardhat` it deploys a mock tUSD8 instead.
 
-`deploy.js` also deploys `LaybyAccountFactory` (for the smart-account path) and writes it as `accountFactory`, with its constructor args, so `verify.js` verifies it too. It also fills `site/config.js`.
+`deploy.js` also deploys `LaybyAccountFactory` (for the smart-account path) and writes it as `accountFactory`, with its constructor args, so `verify.js` verifies it too. On Aevum it also fills `site/config.js` (the earlier static site). The web app has its values in `web/src/lib/config.ts` (see step 7).
 
 ### 5. Run the end-to-end script (optional, prints explorer links)
 
@@ -445,6 +452,8 @@ Each run uses a 20 tUSD8 plan with 3 instalments 120 seconds apart and 120 secon
 
 ### 6. Start the collector
 
+In production it runs on GitHub Actions (`.github/workflows/collector.yml`): every 6 hours a run starts and keeps the collector going for 5 h 50 min, one run at a time, with its state cached between runs. It needs the repository secret `COLLECTOR_KEY`. To run it locally instead:
+
 ```bash
 npm run collector
 ```
@@ -457,22 +466,26 @@ It reads `deployments/aevum.json` and `COLLECTOR_KEY`, scans from `deployBlock`,
 
 Stop it with Ctrl+C. It is safe to restart or to run twice: payments are tied to nonces and the contract refuses double payment.
 
-### 7. Serve the site
+### 7. Run the web app
 
-Fill in `site/config.js` from `deployments/aevum.json`: `layby`, `demoPass`, `accountFactory`, `collector` (the collector's address, used as the session key) and `deployBlock`. Then serve the folder as static files:
+The web app (`web/`) keeps its deployment values in `web/src/lib/config.ts` (`layby`, `demoPass`, `accountFactory`, `collector`, `deployBlock` and the rest), copied from `deployments/aevum.json`. If you deploy your own contracts, update that file, then:
 
 ```bash
-npx --yes http-server site -p 8080
-# or: python -m http.server 8080 --directory site
+cd web && npm ci && npm run dev      # dev server
+npm run build                        # type check and production build into web/dist
 ```
 
-Open http://localhost:8080. The wallet is asked to add or switch to Aevum (chain 44005) on connect. To look around without a wallet or deployed contracts, open http://localhost:8080/?demo=1, which uses a local fixture.
+Open the URL Vite prints. The wallet is asked to add or switch to Aevum (chain 44005) on connect. To look around without a wallet or deployed contracts, add `?demo=1`, which uses a local fixture. Pages: Home (the dashboard once a wallet is connected), Shop, Sell, Account, Plan, How it works (`/how`), FAQ (`/faq`), Docs (`/docs`) and Spec (`/spec`).
 
-A typical walk-through: **Sell** (mint a demo pass and list it with the "Demo: 4 payments, 2 min apart" preset), **Shop** (open it and check out with the wallet or a smart account), then **My plans** (watch the collector's payments land, or press "Stop future payments" to see a foreclose).
+Deploy to Vercel with the project root set to `web/`; `web/vercel.json` sets the build, output folder and the single-page rewrite. The live app is at https://site-one-vert-27.vercel.app.
+
+The earlier static version in `site/` is kept for reference and shares the same contracts. It needs no build: fill in `site/config.js` and serve the folder with any static host, for example `npx --yes http-server site -p 8080`.
+
+A typical walk-through: **Sell** (mint a demo pass and list it with the "Demo: 4 payments, 2 min apart" preset), **Shop** (open it and check out with the wallet or a smart account), then **Account** and **Dashboard** (watch the collector's payments land, or press "Stop future payments" to see a foreclose).
 
 ## Live runs
 
-Transaction links from `scripts/e2e-testnet.js` on Aevum testnet. The full logs are in `deployments/e2e-*.md`.
+Transaction links from `scripts/e2e-testnet.js` on Aevum testnet. The full logs are in `deployments/e2e-*.md`. The web app was also driven end to end on Aevum by a Playwright suite (`web/e2e/live`, 5 scenarios covering every write path, 47 transactions): [deployments/e2e-web.md](deployments/e2e-web.md).
 
 <!-- LIVE:RUNS -->
 All three runs were on Aevum testnet on 2026-12-07 with 0.20 tUSD8 plans (25% down, 3 instalments every 120 s, 120 s grace). Full step-by-step logs with every transaction: [e2e-auth.md](deployments/e2e-auth.md), [e2e-foreclose.md](deployments/e2e-foreclose.md), [e2e-account.md](deployments/e2e-account.md).
@@ -524,9 +537,11 @@ contracts/
   interfaces/IERC3009.sol    the tUSD8 functions Layby calls
   test/MockUSD8.sol          local stand-in for tUSD8 (EIP-3009 + permit, domain tUSD8 / "2")
 collector/src/               scan, decide, act, userop, retry, config
-site/                        static site: index.html, app.js, pages/, lib/, vendor/ethers.umd.min.js
+web/                         the live app: React, Vite, TypeScript, Tailwind (src/, test/, e2e/)
+site/                        earlier static site, kept for reference
+.github/workflows/           ci.yml, collector.yml
 scripts/                     keys, deploy, verify, e2e-testnet, fork-proxy, test-fork
 test/                        Hardhat tests (fork suites run under FORK=1)
-tests/site/                  node --test tests for the site's helpers
+tests/site/                  node --test tests for the earlier site's helpers
 deployments/                 aevum.json and e2e-*.md after a live run
 ```

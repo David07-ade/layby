@@ -10,7 +10,7 @@ This document explains how each part of Layby works and how it uses Aevum's plat
 4. [tUSD8 and EIP-3009](#tusd8-and-eip-3009)
 5. [LaybyAccount and session keys](#laybyaccount-and-session-keys)
 6. [Collector](#collector)
-7. [Site](#site)
+7. [Web app](#web-app)
 8. [API examples](#api-examples)
 9. [Tests](#tests)
 10. [Known constraints](#known-constraints)
@@ -25,7 +25,8 @@ This document explains how each part of Layby works and how it uses Aevum's plat
 | LaybyAccountFactory | `contracts/aa/LaybyAccountFactory.sol` | Aevum | No |
 | DemoPass | `contracts/DemoPass.sol` | Aevum | No (open-mint ERC-721 for the demo) |
 | Collector | `collector/src/*.js` | Any machine with Node | No. Its key pays gas only |
-| Site | `site/` | Any static host, no build step | No |
+| Web app | `web/` | Vercel or any static host, built with Vite | No |
+| Earlier static site | `site/` | Any static host, no build step; kept for reference, same contracts | No |
 | Scripts | `scripts/*.js` | Developer machine | No |
 
 Platform contracts Layby depends on:
@@ -179,7 +180,7 @@ message = { from: buyer, to: layby, value: amountOf(id, k),
             validAfter, validBefore /* windowOf(id, k, start) */, nonce: nonceOf(id, k) }
 ```
 
-`site/lib/sign.js` reads `name()` from the token rather than hardcoding it, builds the domain with version `"2"`, and compares its hash with the token's `DOMAIN_SEPARATOR()` before any wallet prompt. A mismatch stops with "This token's signing details don't match what we expected, so we stopped before asking you to sign." The fork test `DOMAIN_SEPARATOR matches {name(), version 2, chainId 44005, token}` checks this against the live token.
+`web/src/lib/sign.ts` (a TypeScript port of the earlier `site/lib/sign.js`; `web/test/sign.test.ts` checks it produces byte-identical typed data) reads `name()` from the token rather than hardcoding it, builds the domain with version `"2"`, and compares its hash with the token's `DOMAIN_SEPARATOR()` before any wallet prompt. A mismatch stops with "This token's signing details don't match what we expected, so we stopped before asking you to sign." The fork test `DOMAIN_SEPARATOR matches {name(), version 2, chainId 44005, token}` checks this against the live token.
 
 ### Revoking
 
@@ -254,7 +255,7 @@ The batch approves Layby for the account's current allowance plus the plan's pri
 
 ## Collector
 
-The collector is a long-running Node process (`npm run collector`). It has no database and no special role in the contracts: everything it does, anyone could do. If it stops, the buyer can pay from the site and anyone can `collect` or `foreclose`.
+The collector is a long-running Node process (`npm run collector`), run in production by GitHub Actions (`.github/workflows/collector.yml`: a run every 6 hours, each lasting 5 h 50 min, one at a time, state cached between runs, needs the repo secret `COLLECTOR_KEY`). It has no database and no special role in the contracts: everything it does, anyone could do. If it stops, the buyer can pay from the app and anyone can `collect` or `foreclose`.
 
 ### Loop
 
@@ -312,29 +313,27 @@ The account's prefund pays the EntryPoint, and the EntryPoint pays the collector
 
 Calling the collector twice, or running two collectors, is safe. A second `collect` in the same window reverts `NotDue` because `paidCount` has moved on. Token nonces can't be reused. A second `foreclose` reverts `WrongStatus`.
 
-## Site
+## Web app
 
-A static site in `site/`: `index.html`, `app.js` (hash router, wallet, demo band), `pages/*.js`, `lib/*.js`, and a vendored `vendor/ethers.umd.min.js` (ethers 6.17.0). There is no build step, so any static host works.
+Live at https://site-one-vert-27.vercel.app. The app is in `web/`: React 18, Vite, TypeScript and Tailwind, with wagmi v2 and viem for the wallet and chain, Framer Motion and Embla for motion and carousels. Pages are in `web/src/pages`, shared logic in `web/src/lib`, queries and wallet setup in `web/src/app`. Deploy it to Vercel with `web/vercel.json`; build with `npm run build` in `web/`, run locally with `npm ci && npm run dev`.
 
-| Route | What it does |
-|---|---|
-| `#/` | Shop: items for sale with their split of down payment and instalments |
-| `#/buy/:id` | Checkout: schedule rail and table, terms, balance check, "Pay with wallet" or "Pay with smart account" |
-| `#/plans` | Plans bought from this wallet or its smart account, split into "Paying now" and "Finished" |
-| `#/plan/:id` | Timeline with receipts, then actions: pay now, collect, settle, cancel, stop future payments, revoke collector key. Full event history with explorer links |
-| `#/sell` | Mint a demo pass and list it, with demo presets (120 s and 180 s intervals, 90 s and 120 s grace) and weekly or monthly ones. The form requires an interval of at least 120 s and a grace of 60 s to the interval |
-| `#/account` | Create and fund a smart account, add tQDAY for fees, see and revoke collector keys |
+| Route | Page | What it does |
+|---|---|---|
+| `/` | Landing, or Dashboard once a wallet is connected | Introduction; then the connected wallet's plans and listings |
+| `/shop` | Shop | Items for sale with their split of down payment and instalments |
+| `/item/:id` | Item | Checkout: schedule rail, terms, balance check, pay with wallet or smart account |
+| `/plan/:id` | Plan | Timeline with receipts and actions: pay now, collect, settle, cancel, stop future payments, revoke collector key |
+| `/sell` | Sell | Mint a demo pass and list it, with presets and a live schedule preview |
+| `/account` | Account | Create and fund a smart account, add tQDAY for fees, see and revoke collector keys |
+| `/how`, `/faq`, `/docs`, `/spec` | How it works, FAQ, Docs, Spec | Explanatory pages |
 
 Details worth knowing:
 
-- **Config** lives in `site/config.js` (`chainId`, `rpc`, `explorer`, `faucet`, `token`, `layby`, `demoPass`, `accountFactory`, `entryPoint`, `collector`, `deployBlock`). On localhost an optional git-ignored `config.local.js` can override it.
-- **Wallet signing budget.** `start` is fixed before signing. The buyer has `max(30, min(240, interval - 45))` seconds to sign all N+1 prompts. If that runs out the site says "That took too long, so the schedule has moved. Please sign again. Nothing was paid." and starts over with a fresh `start`, up to 3 times.
-- **Smart-account gas.** The account pays its own UserOp gas, so checkout is blocked when the account has less than 0.02 tQDAY, with a form to top it up.
-- **Chain time.** The site never trusts the visitor's clock. `lib/chaintime.js` measures the skew to the latest block on first use and every minute; checkout `start`, schedules, "due" labels and the signing budget all use chain time.
-- **Reads** use contract views (`listingCount`, `listing`, `plan`, `status`, `sessions(collector, id)`), which ethers batches. Only one plan's history needs logs: the scan starts at the block of the plan's start time (a ~1 block/s guess, checked by binary search with `eth_getBlockByNumber`), filters on the indexed plan id, runs 1000-block chunks six at a time, and is cached in memory and localStorage. A settled plan's history is never rescanned.
-- **Allowances are never shrunk.** `lib/txplan.js` builds the smart-account batches: checkout approves current allowance + price; "Pay instalment now" skips the approve when the allowance covers it, else approves current + amount.
-- **Demo mode** (`?demo=1`) swaps the chain for a local fixture with simulated actions, so the whole site can be explored without a wallet.
-- **Escaping.** Every interpolation goes through an escaping template, and NFT metadata is treated as untrusted.
+- **Config** lives in `web/src/lib/config.ts` (`chainId`, `rpc`, `explorer`, `faucet`, `token`, `layby`, `demoPass`, `accountFactory`, `entryPoint`, `collector`, `deployBlock`), copied from `deployments/aevum.json`.
+- **Chain time.** `web/src/lib/chaintime.ts` measures the skew to the latest block, and checkout `start`, schedules and "due" labels use chain time. Schedule maths is in `web/src/lib/schedule.ts`, smart-account batches in `web/src/lib/txplan.ts`, plain-language errors in `web/src/lib/errors.ts`.
+- **Signing** is in `web/src/lib/sign.ts`, see [tUSD8 and EIP-3009](#tusd8-and-eip-3009).
+- **Demo mode** (`?demo=1`) swaps the chain for a local fixture (`web/src/lib/api/demo.ts`) with simulated actions, so the app can be explored without a wallet. `?demo=0` turns it off.
+- **The earlier static site** in `site/` (hash router, ethers v6, no build step) is kept for reference and shares the same contracts. The web app is a port of it and follows the same rules.
 
 ## API examples
 
@@ -447,7 +446,10 @@ await layby.connect(owner).setNftAllowed(nftAddress, true); // affects new listi
 | `npm run test:fork` | `test/account.test.js` fork part (owner and session-key UserOps through the real EntryPoint v0.7, rejection after revoke, use-up and expiry, two plans with one key to PaidOff), `test/fork.tusd8.test.js` (live tUSD8 domain, zero-value authorisation, `cancelAuthorization`) and `test/fork.gas.test.js` (gas of every collector call against the real tUSD8) |
 | `npm run test:collector` | `decide` table, retry and backoff, chunked scanning and state file, UserOp packing and fee caps |
 | `npx hardhat test collector/test/collector.hh.js` | the collector against real contracts: collect to payoff, revert as skip then foreclose, no collect inside the closing margin, estimate-based gas. Under `npm run test:fork --` it adds session-key UserOps, including two plans on one account with one collector key |
-| `npm run test:site` | plain-language errors, formatting, schedule maths and plan states |
+| `npm run test:site` | the earlier static site's helpers: errors, formatting, schedule maths and plan states |
+| `cd web && npx tsc --noEmit` and `npx vitest run` | type check, and `web/test` (chain time, errors, rail layout, schedule, and `sign.test.ts`, which proves the TypeScript signing code matches `site/lib/sign.js` byte for byte) |
+| `node e2e/visual.mjs <outDir>` in `web/` | layout pass over every route at four widths, against `vite preview` |
+| `web/e2e/live` (Playwright) | drives all write paths on Aevum in 5 scenarios, 47 transactions logged in [deployments/e2e-web.md](../deployments/e2e-web.md) |
 | `MODE=auth npx hardhat run scripts/e2e-testnet.js --network hardhat` | whole flow locally with time travel (`auth`, `foreclose`) |
 
 ## Known constraints
