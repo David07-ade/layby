@@ -7,3 +7,9 @@ collector/.state.json
 deployments/hardhat.json
 deployments/local/
 .claude/
+
+# demo footage: videos are large, raw segments are scratch
+brand/demo/footage/*.webm
+web/e2e/footage/.raw/
+web/e2e/footage/.state.json
+web/e2e/footage/*.log

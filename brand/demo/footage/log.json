@@ -1,0 +1,847 @@
+{
+  "site": "https://layby-pay.vercel.app",
+  "explorer": "https://explorer-test.qday.info",
+  "chainId": 44005,
+  "layby": "0x37f9Aaf3D24B57b24cfa119BF29e324C668e4bC5",
+  "clips": {
+    "landing": {
+      "file": "landing.webm",
+      "duration_ms": 33280,
+      "resolution": "1920x1080",
+      "segments": [
+        {
+          "segment": 1,
+          "label": "home",
+          "from_ms": 0,
+          "duration_ms": 33280,
+          "recorded_at": "2026-12-08T08:41:48.545Z",
+          "page_errors": []
+        }
+      ],
+      "moments": [
+        {
+          "t": 0,
+          "what": "page load starts, hero animation",
+          "segment": 1
+        },
+        {
+          "t": 6784,
+          "what": "scroll to How a plan works",
+          "segment": 1
+        },
+        {
+          "t": 10491,
+          "what": "drag the carousel",
+          "segment": 1
+        },
+        {
+          "t": 14178,
+          "what": "For sale",
+          "segment": 1
+        },
+        {
+          "t": 18660,
+          "what": "safety section",
+          "segment": 1
+        },
+        {
+          "t": 23694,
+          "what": "FAQ",
+          "segment": 1
+        },
+        {
+          "t": 26984,
+          "what": "open a question",
+          "segment": 1
+        }
+      ],
+      "what": "Live home page: hero animation, How a plan works carousel (mouse drag), For sale, safety section, FAQ with one question opened."
+    },
+    "sell": {
+      "file": "sell.webm",
+      "duration_ms": 41680,
+      "resolution": "1920x1080",
+      "segments": [
+        {
+          "segment": 1,
+          "label": "sell",
+          "from_ms": 0,
+          "duration_ms": 41720,
+          "recorded_at": "2026-12-08T08:40:45.949Z",
+          "page_errors": []
+        }
+      ],
+      "moments": [
+        {
+          "t": 0,
+          "what": "Sell page, merchant connected",
+          "segment": 1
+        },
+        {
+          "t": 3058,
+          "what": "preset: Demo, 2 min apart",
+          "segment": 1
+        },
+        {
+          "t": 12764,
+          "what": "preview timeline",
+          "segment": 1
+        },
+        {
+          "t": 18380,
+          "what": "click Mint and list",
+          "segment": 1
+        },
+        {
+          "t": 22917,
+          "what": "tx sent: mint",
+          "tx": "0xd843aa1bf97fd150de1b515cf3e21dc94d837f4bd24257d75dcd3173876437e6",
+          "explorer": "https://explorer-test.qday.info/tx/0xd843aa1bf97fd150de1b515cf3e21dc94d837f4bd24257d75dcd3173876437e6",
+          "segment": 1
+        },
+        {
+          "t": 27188,
+          "what": "tx sent: approve",
+          "tx": "0x3aaff7032e6e3862386a0736ce1d3b9935d1ef7d0b1a79203233a909d00b09f7",
+          "explorer": "https://explorer-test.qday.info/tx/0x3aaff7032e6e3862386a0736ce1d3b9935d1ef7d0b1a79203233a909d00b09f7",
+          "segment": 1
+        },
+        {
+          "t": 30882,
+          "what": "tx sent: list",
+          "tx": "0x72e6ae296887b1651bd130ca13d36434c21f615631edbd089db078ecb0d2da3f",
+          "explorer": "https://explorer-test.qday.info/tx/0x72e6ae296887b1651bd130ca13d36434c21f615631edbd089db078ecb0d2da3f",
+          "segment": 1
+        },
+        {
+          "t": 32348,
+          "what": "toast: Listed. It's in the shop now.",
+          "segment": 1
+        }
+      ],
+      "what": "Merchant lists \"Lagos Tech Fest, day pass\" at 0.20 tUSD8, 25% down, 3 payments 2 min apart, 2 min grace, via the Demo preset; preview timeline; mint/approve/list tx toasts.",
+      "listing_id": 10,
+      "token_id": "10",
+      "txs": [
+        {
+          "what": "mint",
+          "hash": "0xd843aa1bf97fd150de1b515cf3e21dc94d837f4bd24257d75dcd3173876437e6",
+          "explorer": "https://explorer-test.qday.info/tx/0xd843aa1bf97fd150de1b515cf3e21dc94d837f4bd24257d75dcd3173876437e6"
+        },
+        {
+          "what": "approve",
+          "hash": "0x3aaff7032e6e3862386a0736ce1d3b9935d1ef7d0b1a79203233a909d00b09f7",
+          "explorer": "https://explorer-test.qday.info/tx/0x3aaff7032e6e3862386a0736ce1d3b9935d1ef7d0b1a79203233a909d00b09f7"
+        },
+        {
+          "what": "list",
+          "hash": "0x72e6ae296887b1651bd130ca13d36434c21f615631edbd089db078ecb0d2da3f",
+          "explorer": "https://explorer-test.qday.info/tx/0x72e6ae296887b1651bd130ca13d36434c21f615631edbd089db078ecb0d2da3f"
+        }
+      ]
+    },
+    "checkout": {
+      "file": "checkout.webm",
+      "duration_ms": 39800,
+      "resolution": "1920x1080",
+      "segments": [
+        {
+          "segment": 1,
+          "label": "checkout",
+          "from_ms": 0,
+          "duration_ms": 39840,
+          "recorded_at": "2026-12-08T08:42:54.058Z",
+          "page_errors": []
+        }
+      ],
+      "moments": [
+        {
+          "t": 0,
+          "what": "Shop",
+          "segment": 1
+        },
+        {
+          "t": 1514,
+          "what": "open the item",
+          "segment": 1
+        },
+        {
+          "t": 3958,
+          "what": "item page",
+          "segment": 1
+        },
+        {
+          "t": 11069,
+          "what": "signing drawer opens",
+          "segment": 1
+        },
+        {
+          "t": 16911,
+          "what": "signature 1 of 4 prompt",
+          "segment": 1
+        },
+        {
+          "t": 18442,
+          "what": "signature 2 of 4 prompt",
+          "segment": 1
+        },
+        {
+          "t": 19966,
+          "what": "signature 3 of 4 prompt",
+          "segment": 1
+        },
+        {
+          "t": 21487,
+          "what": "signature 4 of 4 prompt",
+          "segment": 1
+        },
+        {
+          "t": 26277,
+          "what": "tx sent: checkoutWithAuths",
+          "tx": "0x1f18645aec221356680c47dc75af1c37b0bcaa6473ef95f62f2dc589db18fd65",
+          "explorer": "https://explorer-test.qday.info/tx/0x1f18645aec221356680c47dc75af1c37b0bcaa6473ef95f62f2dc589db18fd65",
+          "segment": 1
+        },
+        {
+          "t": 31635,
+          "what": "success screen",
+          "segment": 1
+        },
+        {
+          "t": 36305,
+          "what": "receipt + QR",
+          "segment": 1
+        }
+      ],
+      "what": "Buyer opens Shop -> \"Lagos Tech Fest, day pass\" -> wallet checkout; signing drawer steps through 4 signatures (1.5 s wallet delay each), then checkoutWithAuths; success screen with receipt and QR.",
+      "plan_id": 10,
+      "plan_start_chain": 1796719320,
+      "funding": [
+        {
+          "what": "fund buyer 0.2 tUSD8 from merchant",
+          "hash": "0x1f9fb7fb98b3e1eaf36145f9db48536fb2e908786aeed8a1f04429698b9247ba",
+          "explorer": "https://explorer-test.qday.info/tx/0x1f9fb7fb98b3e1eaf36145f9db48536fb2e908786aeed8a1f04429698b9247ba"
+        }
+      ],
+      "txs": [
+        {
+          "what": "checkoutWithAuths (plan start + down payment 0.05)",
+          "hash": "0x1f18645aec221356680c47dc75af1c37b0bcaa6473ef95f62f2dc589db18fd65",
+          "explorer": "https://explorer-test.qday.info/tx/0x1f18645aec221356680c47dc75af1c37b0bcaa6473ef95f62f2dc589db18fd65"
+        }
+      ]
+    },
+    "collect": {
+      "file": "collect.webm",
+      "duration_ms": 59400,
+      "resolution": "1920x1080",
+      "segments": [
+        {
+          "segment": 1,
+          "label": "payment 1",
+          "from_ms": 0,
+          "duration_ms": 15000,
+          "recorded_at": "2026-12-08T08:45:13.324Z",
+          "page_errors": []
+        },
+        {
+          "segment": 2,
+          "label": "payment 2",
+          "from_ms": 15000,
+          "duration_ms": 16000,
+          "recorded_at": "2026-12-08T08:47:26.909Z",
+          "page_errors": []
+        },
+        {
+          "segment": 3,
+          "label": "payment 3 + payoff",
+          "from_ms": 31000,
+          "duration_ms": 18000,
+          "recorded_at": "2026-12-08T08:49:25.443Z",
+          "page_errors": []
+        },
+        {
+          "segment": 4,
+          "label": "paid off / released",
+          "from_ms": 49000,
+          "duration_ms": 10400,
+          "recorded_at": "2026-12-08T08:50:21.443Z",
+          "page_errors": []
+        }
+      ],
+      "moments": [
+        {
+          "t": 500,
+          "what": "plan 10 page, payment 1 due now",
+          "segment": 1,
+          "real_utc": "2026-12-08T08:45:13.824Z"
+        },
+        {
+          "t": 5100,
+          "what": "payment 1 collected (page updates: paid 0.10)",
+          "tx": "0x1ddb979f96ff90a6c0d0ab45445c87f4fc131a6caa852e3eb86c8d8133adecff",
+          "explorer": "https://explorer-test.qday.info/tx/0x1ddb979f96ff90a6c0d0ab45445c87f4fc131a6caa852e3eb86c8d8133adecff",
+          "chain_time": 1796719449,
+          "seconds_after_window_opened": 9,
+          "segment": 1,
+          "real_utc": "2026-12-08T08:45:18.424Z"
+        },
+        {
+          "t": 15500,
+          "what": "payment 2 due now",
+          "segment": 2,
+          "real_utc": "2026-12-08T08:47:27.409Z"
+        },
+        {
+          "t": 23200,
+          "what": "payment 2 collected (page updates: paid 0.15)",
+          "tx": "0xb58a0ab5e256b95ce2e984afcc11dce6fe09651b1deffa748d9d218f921f2f18",
+          "explorer": "https://explorer-test.qday.info/tx/0xb58a0ab5e256b95ce2e984afcc11dce6fe09651b1deffa748d9d218f921f2f18",
+          "chain_time": 1796719571,
+          "seconds_after_window_opened": 11,
+          "segment": 2,
+          "real_utc": "2026-12-08T08:47:35.109Z"
+        },
+        {
+          "t": 31500,
+          "what": "payment 3 due now",
+          "segment": 3,
+          "real_utc": "2026-12-08T08:49:25.943Z"
+        },
+        {
+          "t": 39000,
+          "what": "payment 3 collected: Paid off, item released (paid 0.20)",
+          "tx": "0x0306a210fc0f520cb5d25e651401ba623178d084c6fba6a6ce1a038a1335628f",
+          "explorer": "https://explorer-test.qday.info/tx/0x0306a210fc0f520cb5d25e651401ba623178d084c6fba6a6ce1a038a1335628f",
+          "chain_time": 1796719693,
+          "seconds_after_window_opened": 13,
+          "segment": 3,
+          "real_utc": "2026-12-08T08:49:33.443Z"
+        },
+        {
+          "t": 49200,
+          "what": "Paid off / released state, scroll to outcome + history",
+          "segment": 4,
+          "real_utc": "2026-12-08T08:50:21.643Z"
+        }
+      ],
+      "what": "Plan 10 page while the GitHub Actions collector collects payments 1..3; segments around each collection, then Paid off (item released).",
+      "plan_id": 10,
+      "final_status": "PaidOff",
+      "collections": [
+        {
+          "k": 1,
+          "tx": "0x1ddb979f96ff90a6c0d0ab45445c87f4fc131a6caa852e3eb86c8d8133adecff",
+          "explorer": "https://explorer-test.qday.info/tx/0x1ddb979f96ff90a6c0d0ab45445c87f4fc131a6caa852e3eb86c8d8133adecff",
+          "block": 5183089,
+          "chain_time": 1796719449,
+          "window_opens_chain": 1796719440,
+          "seconds_after_window_opened": 9,
+          "recorded_utc": "2026-12-08T08:45:19.324Z"
+        },
+        {
+          "k": 2,
+          "tx": "0xb58a0ab5e256b95ce2e984afcc11dce6fe09651b1deffa748d9d218f921f2f18",
+          "explorer": "https://explorer-test.qday.info/tx/0xb58a0ab5e256b95ce2e984afcc11dce6fe09651b1deffa748d9d218f921f2f18",
+          "block": 5183209,
+          "chain_time": 1796719571,
+          "window_opens_chain": 1796719560,
+          "seconds_after_window_opened": 11,
+          "recorded_utc": "2026-12-08T08:47:19.909Z"
+        },
+        {
+          "k": 3,
+          "tx": "0x0306a210fc0f520cb5d25e651401ba623178d084c6fba6a6ce1a038a1335628f",
+          "explorer": "https://explorer-test.qday.info/tx/0x0306a210fc0f520cb5d25e651401ba623178d084c6fba6a6ce1a038a1335628f",
+          "block": 5183329,
+          "chain_time": 1796719693,
+          "window_opens_chain": 1796719680,
+          "seconds_after_window_opened": 13,
+          "recorded_utc": "2026-12-08T08:49:21.443Z"
+        }
+      ],
+      "missing": [],
+      "original_segments": [
+        {
+          "segment": 1,
+          "label": "payment 1",
+          "from_ms": 0,
+          "duration_ms": 72200,
+          "recorded_at": "2026-12-08T08:45:13.324Z",
+          "page_errors": []
+        },
+        {
+          "segment": 2,
+          "label": "payment 2",
+          "from_ms": 72200,
+          "duration_ms": 72240,
+          "recorded_at": "2026-12-08T08:47:13.909Z",
+          "page_errors": []
+        },
+        {
+          "segment": 3,
+          "label": "payment 3",
+          "from_ms": 144440,
+          "duration_ms": 76400,
+          "recorded_at": "2026-12-08T08:49:15.443Z",
+          "page_errors": []
+        }
+      ]
+    },
+    "dashboard": {
+      "file": "dashboard.webm",
+      "duration_ms": 38560,
+      "resolution": "1920x1080",
+      "segments": [
+        {
+          "segment": 1,
+          "label": "dashboard",
+          "from_ms": 0,
+          "duration_ms": 38600,
+          "recorded_at": "2026-12-08T08:57:48.612Z",
+          "page_errors": []
+        }
+      ],
+      "moments": [
+        {
+          "t": 0,
+          "what": "dashboard, balance card",
+          "segment": 1
+        },
+        {
+          "t": 5478,
+          "what": "Receive QR modal open",
+          "segment": 1
+        },
+        {
+          "t": 8515,
+          "what": "Receive modal closed",
+          "segment": 1
+        },
+        {
+          "t": 11296,
+          "what": "drag the plans carousel",
+          "segment": 1
+        },
+        {
+          "t": 22435,
+          "what": "activity filter: Collected",
+          "segment": 1
+        },
+        {
+          "t": 26159,
+          "what": "activity filter: Refunds",
+          "segment": 1
+        },
+        {
+          "t": 32312,
+          "what": "dark mode on",
+          "segment": 1
+        }
+      ],
+      "what": "Buyer dashboard after payoff: balance card, Receive QR modal open/close, plans carousel drag, activity filters Collected then Refunds, dark-mode toggle near the end."
+    },
+    "account": {
+      "file": "account.webm",
+      "duration_ms": 54040,
+      "resolution": "1920x1080",
+      "segments": [
+        {
+          "segment": 1,
+          "label": "fund + smart-account checkout",
+          "from_ms": 0,
+          "duration_ms": 36880,
+          "recorded_at": "2026-12-08T08:55:25.560Z",
+          "page_errors": []
+        },
+        {
+          "segment": 2,
+          "label": "account + keys",
+          "from_ms": 36880,
+          "duration_ms": 17200,
+          "recorded_at": "2026-12-08T08:56:11.221Z",
+          "page_errors": []
+        }
+      ],
+      "moments": [
+        {
+          "t": 0,
+          "what": "Account page: smart account card",
+          "segment": 1
+        },
+        {
+          "t": 8413,
+          "what": "tx sent: transfer",
+          "tx": "0x31e049ca4e4868ced1d986c43295a9a661b285addad3a07635be1db4753cd801",
+          "explorer": "https://explorer-test.qday.info/tx/0x31e049ca4e4868ced1d986c43295a9a661b285addad3a07635be1db4753cd801",
+          "segment": 1
+        },
+        {
+          "t": 9938,
+          "what": "tUSD8 added to smart account",
+          "segment": 1
+        },
+        {
+          "t": 18127,
+          "what": "pay with: Smart account",
+          "segment": 1
+        },
+        {
+          "t": 20567,
+          "what": "batch drawer",
+          "segment": 1
+        },
+        {
+          "t": 28172,
+          "what": "tx sent: executeBatch",
+          "tx": "0xf94c813b95426802180125e9de4650d2cbd0d6f480b1cbadaf3977ec3627b9e6",
+          "explorer": "https://explorer-test.qday.info/tx/0xf94c813b95426802180125e9de4650d2cbd0d6f480b1cbadaf3977ec3627b9e6",
+          "segment": 1
+        },
+        {
+          "t": 33868,
+          "what": "success: plan started from smart account",
+          "segment": 1
+        },
+        {
+          "t": 36880,
+          "what": "Account page",
+          "segment": 2
+        },
+        {
+          "t": 41454,
+          "what": "Collector keys: one per plan",
+          "segment": 2
+        },
+        {
+          "t": 47682,
+          "what": "revoke sheet open (not confirmed)",
+          "segment": 2
+        },
+        {
+          "t": 52558,
+          "what": "revoke sheet closed",
+          "segment": 2
+        }
+      ],
+      "what": "Smart account: Account page with balance and the per-plan collector keys; the Revoke button opens its sheet, closed without revoking.",
+      "account_listing_txs": [
+        {
+          "what": "mint",
+          "hash": "0x91b29e54a7564459934192bc19a72630464f0e9a14f039dcbb2b6cdcc6673081",
+          "explorer": "https://explorer-test.qday.info/tx/0x91b29e54a7564459934192bc19a72630464f0e9a14f039dcbb2b6cdcc6673081"
+        },
+        {
+          "what": "approve",
+          "hash": "0x52ca19a1c76249321a1260b6be2ad105685c03857f317916c55ef37e73474fa3",
+          "explorer": "https://explorer-test.qday.info/tx/0x52ca19a1c76249321a1260b6be2ad105685c03857f317916c55ef37e73474fa3"
+        },
+        {
+          "what": "list",
+          "hash": "0x9fa32d171b2a23c45d8f269b1753b498bbca96f675f7e088558a2f4bb91089a1",
+          "explorer": "https://explorer-test.qday.info/tx/0x9fa32d171b2a23c45d8f269b1753b498bbca96f675f7e088558a2f4bb91089a1"
+        }
+      ],
+      "funding": [
+        {
+          "what": "fund buyer 0.155 tUSD8 from merchant",
+          "hash": "0x0c2bd4082ca6545c8bd58d8a9900253caef68e5e2d97a6930102f99ba1f3f6ed",
+          "explorer": "https://explorer-test.qday.info/tx/0x0c2bd4082ca6545c8bd58d8a9900253caef68e5e2d97a6930102f99ba1f3f6ed"
+        }
+      ],
+      "account_plan_txs": [
+        {
+          "what": "transfer",
+          "hash": "0x31e049ca4e4868ced1d986c43295a9a661b285addad3a07635be1db4753cd801",
+          "explorer": "https://explorer-test.qday.info/tx/0x31e049ca4e4868ced1d986c43295a9a661b285addad3a07635be1db4753cd801"
+        },
+        {
+          "what": "executeBatch",
+          "hash": "0xf94c813b95426802180125e9de4650d2cbd0d6f480b1cbadaf3977ec3627b9e6",
+          "explorer": "https://explorer-test.qday.info/tx/0xf94c813b95426802180125e9de4650d2cbd0d6f480b1cbadaf3977ec3627b9e6"
+        }
+      ],
+      "account_plan_id": 11
+    },
+    "explorer": {
+      "file": "explorer.webm",
+      "duration_ms": 29200,
+      "resolution": "1920x1080",
+      "segments": [
+        {
+          "segment": 1,
+          "label": "contract",
+          "from_ms": 0,
+          "duration_ms": 13040,
+          "recorded_at": "2026-12-08T08:58:50.526Z",
+          "page_errors": [
+            "Executing inline script violates the following Content Security Policy directive 'script-src 'self' *.explorer-test.qday.info explorer-test.qday.info  'sha256-yYJq8IP5/WhJj6zxyTmujEqBFs/MufRufp2QKJFU76M=' 'sha256-5+YTmTcBwCYdJ8Jetbr6kyjGp0Ry/H7ptpoun6CrSwQ=' coinzillatag.com servedbyadbutler.com 'sh"
+          ]
+        },
+        {
+          "segment": 2,
+          "label": "checkout tx",
+          "from_ms": 13040,
+          "duration_ms": 8080,
+          "recorded_at": "2026-12-08T08:59:10.348Z",
+          "page_errors": [
+            "Executing inline script violates the following Content Security Policy directive 'script-src 'self' *.explorer-test.qday.info explorer-test.qday.info  'sha256-yYJq8IP5/WhJj6zxyTmujEqBFs/MufRufp2QKJFU76M=' 'sha256-5+YTmTcBwCYdJ8Jetbr6kyjGp0Ry/H7ptpoun6CrSwQ=' coinzillatag.com servedbyadbutler.com 'sh"
+          ]
+        },
+        {
+          "segment": 3,
+          "label": "collect tx",
+          "from_ms": 21120,
+          "duration_ms": 8080,
+          "recorded_at": "2026-12-08T08:59:25.531Z",
+          "page_errors": [
+            "Executing inline script violates the following Content Security Policy directive 'script-src 'self' *.explorer-test.qday.info explorer-test.qday.info  'sha256-yYJq8IP5/WhJj6zxyTmujEqBFs/MufRufp2QKJFU76M=' 'sha256-5+YTmTcBwCYdJ8Jetbr6kyjGp0Ry/H7ptpoun6CrSwQ=' coinzillatag.com servedbyadbutler.com 'sh"
+          ]
+        }
+      ],
+      "moments": [
+        {
+          "t": 0,
+          "what": "contract: https://explorer-test.qday.info/address/0x37f9Aaf3D24B57b24cfa119BF29e324C668e4bC5?tab=contract",
+          "segment": 1
+        },
+        {
+          "t": 4895,
+          "what": "verified source",
+          "segment": 1
+        },
+        {
+          "t": 13040,
+          "what": "checkout tx: https://explorer-test.qday.info/tx/0x1f18645aec221356680c47dc75af1c37b0bcaa6473ef95f62f2dc589db18fd65",
+          "segment": 2
+        },
+        {
+          "t": 21120,
+          "what": "collect tx: https://explorer-test.qday.info/tx/0x1ddb979f96ff90a6c0d0ab45445c87f4fc131a6caa852e3eb86c8d8133adecff",
+          "segment": 3
+        }
+      ],
+      "what": "Aevum explorer: Layby contract (verified source), the checkout tx and a collect tx.",
+      "urls": [
+        {
+          "label": "contract",
+          "url": "https://explorer-test.qday.info/address/0x37f9Aaf3D24B57b24cfa119BF29e324C668e4bC5?tab=contract"
+        },
+        {
+          "label": "checkout tx",
+          "url": "https://explorer-test.qday.info/tx/0x1f18645aec221356680c47dc75af1c37b0bcaa6473ef95f62f2dc589db18fd65"
+        },
+        {
+          "label": "collect tx",
+          "url": "https://explorer-test.qday.info/tx/0x1ddb979f96ff90a6c0d0ab45445c87f4fc131a6caa852e3eb86c8d8133adecff"
+        }
+      ]
+    },
+    "docs": {
+      "file": "docs.webm",
+      "duration_ms": 42760,
+      "resolution": "1920x1080",
+      "segments": [
+        {
+          "segment": 1,
+          "label": "how",
+          "from_ms": 0,
+          "duration_ms": 15280,
+          "recorded_at": "2026-12-08T08:37:37.555Z",
+          "page_errors": []
+        },
+        {
+          "segment": 2,
+          "label": "docs",
+          "from_ms": 15280,
+          "duration_ms": 14000,
+          "recorded_at": "2026-12-08T08:37:56.426Z",
+          "page_errors": []
+        },
+        {
+          "segment": 3,
+          "label": "spec",
+          "from_ms": 29280,
+          "duration_ms": 13480,
+          "recorded_at": "2026-12-08T08:38:13.835Z",
+          "page_errors": []
+        }
+      ],
+      "moments": [
+        {
+          "t": 1,
+          "what": "/how top",
+          "segment": 1
+        },
+        {
+          "t": 4150,
+          "what": "/how #wallet",
+          "segment": 1
+        },
+        {
+          "t": 8615,
+          "what": "/how #account",
+          "segment": 1
+        },
+        {
+          "t": 13038,
+          "what": "/how #missed",
+          "segment": 1
+        },
+        {
+          "t": 15280,
+          "what": "/docs top",
+          "segment": 2
+        },
+        {
+          "t": 19387,
+          "what": "contracts table",
+          "segment": 2
+        },
+        {
+          "t": 25750,
+          "what": "code block: checkout with EIP-3009 signatures",
+          "segment": 2
+        },
+        {
+          "t": 29280,
+          "what": "/spec top",
+          "segment": 3
+        },
+        {
+          "t": 33212,
+          "what": "/spec #states",
+          "segment": 3
+        },
+        {
+          "t": 37062,
+          "what": "/spec #windows",
+          "segment": 3
+        },
+        {
+          "t": 40931,
+          "what": "/spec #safety",
+          "segment": 3
+        }
+      ],
+      "what": "Learn pages: /how walk-throughs, /docs contracts list and a code block, /spec states/windows/safety."
+    }
+  },
+  "notes": [
+    "Recorded 2026-12-08 against the live site with Playwright recordVideo 1920x1080, deviceScaleFactor 1, light theme (dashboard switches to dark near the end; the explorer is a third-party site in its own dark theme).",
+    "Wallet = injected EIP-1193/6963 provider (shown as \"Browser wallet\"); keys stay in Node. Wallet signatures delayed 1.5 s each so the signing drawer is readable; tx sends delayed ~0.8-0.9 s.",
+    "A drawn cursor overlay is injected because headless video has no pointer; clicks show a small ring.",
+    "Moment t values are ms from the start of the delivered file. Clips with several segments are trimmed/joined; segments[].recorded_at is real UTC.",
+    "collect.webm: all three payments were collected by the GitHub Actions collector 9-13 s after each window opened; nothing collected by us. Page updates lag the chain by up to 15 s (app refetch interval).",
+    "Only page_errors seen: explorer-test.qday.info logs a CSP inline-script error of its own (not visible in the video). The Layby site logged none."
+  ],
+  "new_plan": {
+    "plan_id": 10,
+    "item": "Lagos Tech Fest, day pass",
+    "terms": "0.20 tUSD8, 25% down, 3 payments every 2 min, 2 min grace, 10% restock",
+    "listing_txs": [
+      {
+        "what": "mint",
+        "hash": "0xd843aa1bf97fd150de1b515cf3e21dc94d837f4bd24257d75dcd3173876437e6",
+        "explorer": "https://explorer-test.qday.info/tx/0xd843aa1bf97fd150de1b515cf3e21dc94d837f4bd24257d75dcd3173876437e6"
+      },
+      {
+        "what": "approve",
+        "hash": "0x3aaff7032e6e3862386a0736ce1d3b9935d1ef7d0b1a79203233a909d00b09f7",
+        "explorer": "https://explorer-test.qday.info/tx/0x3aaff7032e6e3862386a0736ce1d3b9935d1ef7d0b1a79203233a909d00b09f7"
+      },
+      {
+        "what": "list",
+        "hash": "0x72e6ae296887b1651bd130ca13d36434c21f615631edbd089db078ecb0d2da3f",
+        "explorer": "https://explorer-test.qday.info/tx/0x72e6ae296887b1651bd130ca13d36434c21f615631edbd089db078ecb0d2da3f"
+      }
+    ],
+    "funding": [
+      {
+        "what": "fund buyer 0.2 tUSD8 from merchant",
+        "hash": "0x1f9fb7fb98b3e1eaf36145f9db48536fb2e908786aeed8a1f04429698b9247ba",
+        "explorer": "https://explorer-test.qday.info/tx/0x1f9fb7fb98b3e1eaf36145f9db48536fb2e908786aeed8a1f04429698b9247ba"
+      }
+    ],
+    "checkout_tx": {
+      "what": "checkoutWithAuths (plan start + down payment 0.05)",
+      "hash": "0x1f18645aec221356680c47dc75af1c37b0bcaa6473ef95f62f2dc589db18fd65",
+      "explorer": "https://explorer-test.qday.info/tx/0x1f18645aec221356680c47dc75af1c37b0bcaa6473ef95f62f2dc589db18fd65"
+    },
+    "collections": [
+      {
+        "k": 1,
+        "tx": "0x1ddb979f96ff90a6c0d0ab45445c87f4fc131a6caa852e3eb86c8d8133adecff",
+        "explorer": "https://explorer-test.qday.info/tx/0x1ddb979f96ff90a6c0d0ab45445c87f4fc131a6caa852e3eb86c8d8133adecff",
+        "block": 5183089,
+        "chain_time": 1796719449,
+        "window_opens_chain": 1796719440,
+        "seconds_after_window_opened": 9,
+        "recorded_utc": "2026-12-08T08:45:19.324Z"
+      },
+      {
+        "k": 2,
+        "tx": "0xb58a0ab5e256b95ce2e984afcc11dce6fe09651b1deffa748d9d218f921f2f18",
+        "explorer": "https://explorer-test.qday.info/tx/0xb58a0ab5e256b95ce2e984afcc11dce6fe09651b1deffa748d9d218f921f2f18",
+        "block": 5183209,
+        "chain_time": 1796719571,
+        "window_opens_chain": 1796719560,
+        "seconds_after_window_opened": 11,
+        "recorded_utc": "2026-12-08T08:47:19.909Z"
+      },
+      {
+        "k": 3,
+        "tx": "0x0306a210fc0f520cb5d25e651401ba623178d084c6fba6a6ce1a038a1335628f",
+        "explorer": "https://explorer-test.qday.info/tx/0x0306a210fc0f520cb5d25e651401ba623178d084c6fba6a6ce1a038a1335628f",
+        "block": 5183329,
+        "chain_time": 1796719693,
+        "window_opens_chain": 1796719680,
+        "seconds_after_window_opened": 13,
+        "recorded_utc": "2026-12-08T08:49:21.443Z"
+      }
+    ],
+    "status": "PaidOff"
+  },
+  "account_plan": {
+    "plan_id": 11,
+    "item": "Accra design workshop seat",
+    "terms": "0.20 tUSD8 from the smart account, same schedule",
+    "listing_txs": [
+      {
+        "what": "mint",
+        "hash": "0x91b29e54a7564459934192bc19a72630464f0e9a14f039dcbb2b6cdcc6673081",
+        "explorer": "https://explorer-test.qday.info/tx/0x91b29e54a7564459934192bc19a72630464f0e9a14f039dcbb2b6cdcc6673081"
+      },
+      {
+        "what": "approve",
+        "hash": "0x52ca19a1c76249321a1260b6be2ad105685c03857f317916c55ef37e73474fa3",
+        "explorer": "https://explorer-test.qday.info/tx/0x52ca19a1c76249321a1260b6be2ad105685c03857f317916c55ef37e73474fa3"
+      },
+      {
+        "what": "list",
+        "hash": "0x9fa32d171b2a23c45d8f269b1753b498bbca96f675f7e088558a2f4bb91089a1",
+        "explorer": "https://explorer-test.qday.info/tx/0x9fa32d171b2a23c45d8f269b1753b498bbca96f675f7e088558a2f4bb91089a1"
+      }
+    ],
+    "funding": [
+      {
+        "what": "fund buyer 0.155 tUSD8 from merchant",
+        "hash": "0x0c2bd4082ca6545c8bd58d8a9900253caef68e5e2d97a6930102f99ba1f3f6ed",
+        "explorer": "https://explorer-test.qday.info/tx/0x0c2bd4082ca6545c8bd58d8a9900253caef68e5e2d97a6930102f99ba1f3f6ed"
+      }
+    ],
+    "txs": [
+      {
+        "what": "transfer",
+        "hash": "0x31e049ca4e4868ced1d986c43295a9a661b285addad3a07635be1db4753cd801",
+        "explorer": "https://explorer-test.qday.info/tx/0x31e049ca4e4868ced1d986c43295a9a661b285addad3a07635be1db4753cd801"
+      },
+      {
+        "what": "executeBatch",
+        "hash": "0xf94c813b95426802180125e9de4650d2cbd0d6f480b1cbadaf3977ec3627b9e6",
+        "explorer": "https://explorer-test.qday.info/tx/0xf94c813b95426802180125e9de4650d2cbd0d6f480b1cbadaf3977ec3627b9e6"
+      }
+    ],
+    "note": "collector key left active on camera (revoke sheet opened then closed); the collector pays it by UserOp"
+  }
+}
