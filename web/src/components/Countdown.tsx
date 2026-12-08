@@ -53,7 +53,7 @@ export function CountdownRing(props: { from: number; to: number; now: number; si
       </svg>
       <div className="absolute inset-0 grid place-items-center text-center">
         <div>
-          <p className={`font-display font-semibold leading-none ${size > 120 ? "text-2xl" : "text-base"}`}>{text ?? countdown(left)}</p>
+          <p className={`font-display font-semibold leading-[1.15] ${size > 120 ? "text-2xl" : "text-base"}`}>{text ?? countdown(left)}</p>
           {caption && <p className="mt-1 text-xs text-soft">{caption}</p>}
         </div>
       </div>

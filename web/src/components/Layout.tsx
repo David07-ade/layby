@@ -7,7 +7,7 @@ import { Wash } from "./Background";
 
 export function Logo() {
   return (
-    <Link to="/" className="flex items-center gap-2 rounded-md font-display text-xl font-semibold tracking-tight" aria-label="Layby home">
+    <Link to="/" className="flex min-h-[40px] items-center gap-2 rounded-md font-display text-xl font-semibold tracking-tight" aria-label="Layby home">
       <svg viewBox="0 0 32 32" className="h-8 w-8" aria-hidden>
         <rect width="32" height="32" rx="9" fill="rgb(var(--ink))" />
         <circle cx="16" cy="16" r="9" fill="none" stroke="rgb(var(--mint))" strokeWidth="3" strokeDasharray="42 15" strokeLinecap="round" transform="rotate(-90 16 16)" />
@@ -98,14 +98,30 @@ const NAV = [
   { to: "/sell", t: "Sell", icon: "M3 12l9-9 9 9-9 9zM12 8v8M8 12h8" },
   { to: "/account", t: "Account", icon: "M4 7h16v12H4zM16 13h2M4 10h16" },
 ];
+/** Reading pages: in the header on wide screens, as a fifth tab on phones, and in the footer. */
+export const LEARN = [
+  { to: "/how", t: "How it works" },
+  { to: "/faq", t: "FAQ" },
+  { to: "/docs", t: "Docs" },
+  { to: "/spec", t: "Spec" },
+];
+const LEARN_ICON = "M4 5h6a2 2 0 012 2v12a2 2 0 00-2-2H4zM20 5h-6a2 2 0 00-2 2v12a2 2 0 012-2h6z";
 
 export function Layout({ children }: { children: ReactNode }) {
   const { demo, me } = useApp();
   const loc = useLocation();
   useEffect(() => {
+    // a link to a section (/spec#safety) lands on it; any other route change starts at the top
+    if (loc.hash) {
+      const t = window.setTimeout(() => document.getElementById(decodeURIComponent(loc.hash.slice(1)))?.scrollIntoView(), 60);
+      return () => window.clearTimeout(t);
+    }
     window.scrollTo(0, 0);
-  }, [loc.pathname]);
+  }, [loc.pathname, loc.hash]);
   const home = me ? "Dashboard" : "Home";
+  // the landing and the how-it-works page run edge to edge; app pages sit in the content column
+  const full = (loc.pathname === "/" && !me) || loc.pathname === "/how";
+  const learning = LEARN.some((x) => loc.pathname.startsWith(x.to));
 
   return (
     <div className="relative min-h-screen pb-24 md:pb-0">
@@ -115,18 +131,18 @@ export function Layout({ children }: { children: ReactNode }) {
       <Wash />
       {demo && (
         <div className="bg-[#0C2D29] text-[#E3F1EB] dark:border-b dark:border-line/10">
-          <div className="mx-auto flex max-w-page items-center justify-between gap-3 px-4 py-2 text-sm md:px-6">
+          <div className="wrap flex items-center justify-between gap-3 py-2 text-sm">
             <p>
               <span className="font-bold">Demo mode.</span> Sample data, nothing touches the chain.
             </p>
-            <a href="/?demo=0" className="shrink-0 font-bold underline underline-offset-2">
+            <a href="/?demo=0" className="-my-2 inline-flex min-h-[40px] shrink-0 items-center font-bold underline underline-offset-2">
               Leave demo
             </a>
           </div>
         </div>
       )}
       <header className="sticky top-0 z-40 border-b border-line/10 bg-bg/80 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-page items-center justify-between gap-4 px-4 md:px-6">
+        <div className="wrap flex h-16 items-center justify-between gap-4">
           <Logo />
           <nav className="hidden items-center gap-1 md:flex" aria-label="Main">
             {NAV.map((n) => (
@@ -139,6 +155,12 @@ export function Layout({ children }: { children: ReactNode }) {
                 {n.to === "/" ? home : n.t}
               </NavLink>
             ))}
+            <span className="mx-2 hidden h-5 w-px bg-line/15 lg:block" aria-hidden />
+            {LEARN.filter((x) => x.to === "/how" || x.to === "/docs").map((n) => (
+              <NavLink key={n.to} to={n.to} className={({ isActive }) => `hidden rounded-md px-3 py-2 font-display font-semibold lg:block ${isActive ? "bg-line/10 text-ink" : "text-soft hover:text-ink"}`}>
+                {n.t}
+              </NavLink>
+            ))}
           </nav>
           <div className="flex items-center gap-1.5">
             <ThemeToggle />
@@ -147,41 +169,84 @@ export function Layout({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <main id="main" className="mx-auto max-w-page px-4 py-6 md:px-6 md:py-10">
+      <main id="main" className={full ? "" : "wrap py-6 md:py-10"}>
         {children}
       </main>
 
-      <footer className="mx-auto max-w-page px-4 pb-10 pt-6 text-sm text-soft md:px-6">
-        <div className="flex flex-col gap-2 border-t border-line/10 pt-6 md:flex-row md:justify-between">
-          <p>Layby runs on Aevum testnet (chain {CFG.chainId}). Test money only.</p>
-          <p className="flex flex-wrap gap-x-4 gap-y-1">
-            <a className="link" href={`${CFG.explorer}/address/${CFG.layby}`} target="_blank" rel="noreferrer">
-              Layby contract
-            </a>
-            <a className="link" href={CFG.faucet} target="_blank" rel="noreferrer">
-              Faucet
-            </a>
-            {!demo && (
-              <a className="link" href="/?demo=1">
-                Try the demo
-              </a>
-            )}
-          </p>
+      <footer className="mt-10 border-t border-line/10 bg-surface/40">
+        <div className="wrap grid grid-cols-2 gap-x-6 gap-y-8 py-10 text-sm md:grid-cols-[1.6fr_1fr_1fr_1fr]">
+          <div className="col-span-2 md:col-span-1">
+            <Logo />
+            <p className="mt-3 max-w-xs text-soft">Pay for digital items in parts, in tUSD8 on Aevum testnet (chain {CFG.chainId}). Test money only; the contracts are unaudited.</p>
+          </div>
+          <FooterCol title="Use it">
+            <FootLink to="/shop">Shop</FootLink>
+            <FootLink to="/sell">Sell</FootLink>
+            <FootLink to="/account">Account</FootLink>
+            {demo ? <FootA href="/?demo=0">Leave the demo</FootA> : <FootA href="/?demo=1">Try the demo</FootA>}
+          </FooterCol>
+          <FooterCol title="Learn">
+            {LEARN.map((x) => (
+              <FootLink key={x.to} to={x.to}>
+                {x.t}
+              </FootLink>
+            ))}
+          </FooterCol>
+          <FooterCol title="Onchain">
+            <FootA href={`${CFG.explorer}/address/${CFG.layby}#code`}>Layby contract</FootA>
+            <FootA href={`${CFG.explorer}/address/${CFG.token}`}>tUSD8 token</FootA>
+            <FootA href={CFG.faucet}>Aevum faucet</FootA>
+            <FootA href="https://github.com/David07-ade/layby">Source code</FootA>
+          </FooterCol>
         </div>
       </footer>
 
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line/10 bg-surface/95 backdrop-blur-md md:hidden" aria-label="Main">
-        <div className="grid grid-cols-4">
+        <div className="grid grid-cols-5">
           {NAV.map((n) => (
-            <NavLink key={n.to} to={n.to} end={n.to === "/"} className={({ isActive }) => `flex flex-col items-center gap-0.5 py-2.5 text-xs font-bold ${isActive ? "text-sea" : "text-soft"}`}>
+            <NavLink key={n.to} to={n.to} end={n.to === "/"} className={({ isActive }) => `flex min-w-0 flex-col items-center gap-0.5 py-2.5 text-xs font-bold ${isActive ? "text-sea" : "text-soft"}`}>
               <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden>
                 <path d={n.icon} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" strokeLinecap="round" />
               </svg>
-              {n.to === "/" ? home : n.t}
+              <span className="max-w-full truncate px-0.5">{n.to === "/" ? (me ? "Plans" : "Home") : n.t}</span>
             </NavLink>
           ))}
+          <NavLink to="/how" className={`flex min-w-0 flex-col items-center gap-0.5 py-2.5 text-xs font-bold ${learning ? "text-sea" : "text-soft"}`}>
+            <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden>
+              <path d={LEARN_ICON} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" strokeLinecap="round" />
+            </svg>
+            Learn
+          </NavLink>
         </div>
       </nav>
     </div>
+  );
+}
+
+function FooterCol({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div>
+      <p className="font-display font-semibold text-ink">{title}</p>
+      <ul className="mt-2 space-y-0.5 text-soft">{children}</ul>
+    </div>
+  );
+}
+function FootLink({ to, children }: { to: string; children: ReactNode }) {
+  return (
+    <li>
+      <Link className="link inline-flex min-h-[40px] min-w-[40px] items-center" to={to}>
+        {children}
+      </Link>
+    </li>
+  );
+}
+function FootA({ href, children }: { href: string; children: ReactNode }) {
+  const ext = href.startsWith("http");
+  return (
+    <li>
+      <a className="link inline-flex min-h-[40px] min-w-[40px] items-center" href={href} {...(ext ? { target: "_blank", rel: "noreferrer" } : {})}>
+        {children}
+      </a>
+    </li>
   );
 }

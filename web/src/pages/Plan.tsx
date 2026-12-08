@@ -264,7 +264,7 @@ export function PlanPage() {
           </h2>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {buttons.map((b) => (
-              <div key={b.k} className="rounded-lg border border-line/10 bg-surface p-4">
+              <div key={b.k} className="card p-4">
                 <button className={`${b.style} w-full`} onClick={() => open(b.k)}>
                   {b.label}
                 </button>

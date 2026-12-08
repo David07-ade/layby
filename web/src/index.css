@@ -54,13 +54,16 @@ h1, h2, h3 { @apply font-display; letter-spacing: -0.015em; }
 .dark :focus-visible { outline-color: rgb(var(--mint)); }
 
 @layer components {
-  .card { @apply bg-surface rounded-lg border border-line/10 shadow-lift; }
+  /* one card treatment everywhere: an even 1px border and a soft, centred shadow */
+  .card { @apply bg-surface rounded-lg border border-line/[.12] shadow-lift; }
+  .wrap { @apply mx-auto w-full max-w-page px-4 sm:px-6 lg:px-10; }
+  .eyebrow-num { @apply font-display font-semibold text-sea; }
   .btn { @apply inline-flex items-center justify-center gap-2 rounded-md px-4 py-2.5 font-display font-semibold text-[0.95rem] transition-[background,color,box-shadow,transform] duration-150 disabled:opacity-50 disabled:cursor-not-allowed select-none; min-height: 44px; }
   .btn-primary { @apply btn bg-sea text-onsea hover:brightness-110 active:translate-y-px; }
   .btn-quiet { @apply btn bg-transparent text-ink border border-line/25 hover:bg-line/5; }
   .btn-danger { @apply btn bg-brick text-white hover:brightness-110; }
   .btn-danger-quiet { @apply btn bg-transparent text-brick border border-brick/40 hover:bg-brick/5; }
-  .btn-sm { min-height: 36px; @apply px-3 py-1.5 text-sm; }
+  .btn-sm { min-height: 40px; @apply px-3 py-1.5 text-sm; }
   .field { @apply w-full rounded-md border border-line/25 bg-raised px-3 py-2.5 text-ink placeholder:text-soft/70 focus:border-sea; min-height: 44px; }
   .label { @apply block text-sm font-bold text-soft mb-1.5; }
   .term { @apply underline decoration-dotted decoration-2 underline-offset-4 decoration-sea/60 cursor-help; }
@@ -79,6 +82,19 @@ h1, h2, h3 { @apply font-display; letter-spacing: -0.015em; }
   .drift, .drift-rev, .breathe, .pulse-ring { animation: none !important; }
   *, *::before, *::after { transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
+
+/* carousels: show that they can be dragged */
+.grab { cursor: grab; }
+.grab:active, .grab.is-dragging { cursor: grabbing; }
+.grab.is-dragging a, .grab.is-dragging button { cursor: grabbing; }
+.grab a, .grab img { -webkit-user-drag: none; user-select: none; }
+
+/* code samples on the docs pages */
+.code { @apply rounded-md bg-[#0C2724] text-[#E3F1EB] text-[0.85rem] leading-relaxed; }
+.code pre { @apply overflow-x-auto p-4; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; tab-size: 2; }
+.code .c { color: #8FB8AD; }
+.prose-doc p, .prose-doc li { @apply text-[1.02rem] leading-[1.65]; }
+.prose-doc code:not(pre code) { @apply rounded bg-line/[.07] px-1 py-[1px] text-[0.9em]; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; overflow-wrap: anywhere; }
 
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }

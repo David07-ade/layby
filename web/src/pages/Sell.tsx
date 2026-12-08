@@ -107,13 +107,13 @@ export function Sell() {
         <section aria-label="Earnings" className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <div className="card p-4">
             <p className="text-sm text-soft">Earned</p>
-            {m.data ? <Money v={m.data.earned} size="md" /> : <Skeleton className="h-7 w-24" />}
+            {m.data ? <Money v={m.data.earned} size="md" count /> : <Skeleton className="h-7 w-24" />}
           </div>
           <div className="card p-4">
             <p className="text-sm text-soft">
               <Tip tip="Buyers' payments on plans still running. Escrow pays you out in one step when each plan ends.">Held in escrow</Tip>
             </p>
-            {m.data ? <Money v={m.data.escrow} size="md" /> : <Skeleton className="h-7 w-24" />}
+            {m.data ? <Money v={m.data.escrow} size="md" count /> : <Skeleton className="h-7 w-24" />}
           </div>
           <div className="card p-4">
             <p className="text-sm text-soft">For sale</p>
@@ -254,7 +254,7 @@ export function Sell() {
                 return (
                   <li key={it.id} className="card p-4">
                     <div className="flex items-start justify-between gap-3">
-                      <Link to={started ? `/plan/${it.id}` : `/item/${it.id}`} className="flex min-w-0 items-center gap-3">
+                      <Link to={started ? `/plan/${it.id}` : `/item/${it.id}`} className="flex min-h-[40px] min-w-0 items-center gap-3">
                         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-mint/25 text-sea">
                           <KindGlyph kind={it.meta.kind} className="h-5 w-5" />
                         </span>

@@ -25,7 +25,7 @@ export function Shop() {
       />
 
       {items.isLoading && (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-72" />
           ))}
@@ -62,7 +62,7 @@ export function Shop() {
             )}
           </div>
           {shown.length ? (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
               {shown.map((it) => (
                 <ItemCard key={it.id} it={it} now={now} />
               ))}
@@ -79,7 +79,7 @@ export function Shop() {
             Recently bought
           </h2>
           <p className="mb-4 text-soft">Open any plan to see its full onchain history.</p>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
             {recent.map((it) => (
               <PlanCard key={it.id} it={it} now={now} />
             ))}

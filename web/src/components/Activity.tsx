@@ -90,7 +90,7 @@ export function Activity({ events, items, loading, showPlan = true }: { events: 
         ) : !shown.length ? (
           <Empty title={events.length ? "Nothing matches" : "No activity yet"}>{events.length ? "Try another filter or clear the search." : "Payments, refunds and payoffs appear here as they happen onchain."}</Empty>
         ) : (
-          <ul className="divide-y divide-line/10 rounded-lg border border-line/10 bg-surface">
+          <ul className="card divide-y divide-line/10">
             {(all ? shown : shown.slice(0, 8)).map((e) => {
               const it = items.get(e.id);
               const amt = e.amount ?? (e.name === "Foreclosed" || e.name === "Cancelled" ? e.refund : null);

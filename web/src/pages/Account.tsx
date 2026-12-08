@@ -72,7 +72,7 @@ export function AccountPage() {
         <div>
           <p className="text-sm text-soft">Address</p>
           <p className="mt-1 flex flex-wrap items-center gap-2">
-            <AddressLink a={a.address} />
+            <AddressLink a={a.address} className="inline-flex min-h-[40px] items-center" />
             <CopyButton text={a.address} label="Copy" />
             <button className="btn-quiet btn-sm" onClick={() => setQr(true)}>
               Show QR

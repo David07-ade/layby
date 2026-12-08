@@ -7,7 +7,7 @@ import { rows, type Row } from "../lib/schedule";
 import { CFG } from "../lib/config";
 import { short, unitsShort, when } from "../lib/format";
 import type { Item } from "../lib/api/types";
-import { Money, CopyButton, Skeleton, Empty, Tip } from "../components/ui";
+import { Money, CopyButton, Skeleton, Empty, Tip, CountUp } from "../components/ui";
 import { CountdownRing } from "../components/Countdown";
 import { Carousel } from "../components/Carousel";
 import { PlanCard } from "../components/Cards";
@@ -25,7 +25,7 @@ function BalanceCard() {
       <h2 id="bal" className="text-sm font-bold text-soft">
         Wallet balance
       </h2>
-      <div className="mt-2 min-h-[3rem]">{bal.data ? <Money v={bal.data.token} size="xl" /> : <Skeleton className="h-10 w-48" />}</div>
+      <div className="mt-2 min-h-[3rem]">{bal.data ? <Money v={bal.data.token} size="xl" count /> : <Skeleton className="h-10 w-48" />}</div>
       <p className="mt-1 text-sm text-soft">
         {bal.data ? `${unitsShort(bal.data.gas, 18)} tQDAY for network fees` : " "}
         {acct.data?.deployed ? (
@@ -130,7 +130,7 @@ function NextPayment({ plans, now }: { plans: Item[]; now: number }) {
 
 function Stat({ label, children, tip }: { label: string; children: React.ReactNode; tip?: string }) {
   return (
-    <div className="rounded-lg border border-line/10 bg-surface p-4">
+    <div className="card p-4">
       <p className="text-sm text-soft">{tip ? <Tip tip={tip}>{label}</Tip> : label}</p>
       <div className="mt-1">{children}</div>
     </div>
@@ -163,16 +163,16 @@ export function Dashboard() {
 
       <section aria-label="Totals" className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Total paid" tip="Everything you've paid across all plans, down payments included.">
-          <Money v={totalPaid} size="md" />
+          <Money v={totalPaid} size="md" count />
         </Stat>
         <Stat label="Still to pay" tip="What's left on your running plans. Nothing is taken before its day.">
-          <Money v={owed} size="md" />
+          <Money v={owed} size="md" count />
         </Stat>
         <Stat label="Running">
-          <span className="font-display text-xl font-semibold">{active.length}</span>
+          <span className="font-display text-xl font-semibold"><CountUp to={active.length} final={String(active.length)} decimals={0} duration={0.6} /></span>
         </Stat>
         <Stat label="Paid off">
-          <span className="font-display text-xl font-semibold">{paidOff}</span>
+          <span className="font-display text-xl font-semibold"><CountUp to={paidOff} final={String(paidOff)} decimals={0} duration={0.6} /></span>
         </Stat>
       </section>
 
@@ -181,7 +181,7 @@ export function Dashboard() {
           <h2 id="mine" className="text-xl font-semibold">
             Plans
           </h2>
-          <Link className="link font-bold text-sea" to="/shop">
+          <Link className="link inline-flex min-h-[40px] items-center font-bold text-sea" to="/shop">
             Find more
           </Link>
         </div>

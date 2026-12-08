@@ -1,15 +1,42 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as Tooltip from "@radix-ui/react-tooltip";
-import { motion, useReducedMotion } from "framer-motion";
+import { animate, motion, useInView, useReducedMotion } from "framer-motion";
 import { units, short, statusName } from "../lib/format";
 import { addrUrl, txUrl, isRealTx } from "../lib/config";
 
+const fmt2 = (n: number) => n.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/**
+ * Counts a number up from zero the first time it scrolls into view, then shows `final` exactly.
+ * Shows the final text straight away with reduced motion.
+ */
+export function CountUp({ to, final, decimals = 2, duration = 0.9 }: { to: number; final: string; decimals?: number; duration?: number }) {
+  const reduce = useReducedMotion();
+  const ref = useRef<HTMLSpanElement>(null);
+  const seen = useInView(ref, { once: true, margin: "-40px" });
+  const zero = decimals ? fmt2(0) : "0";
+  const [shown, setShown] = useState<string | null>(reduce ? null : zero);
+  const done = useRef(false);
+  useEffect(() => {
+    if (reduce || !seen || done.current) return;
+    done.current = true;
+    const c = animate(0, to, {
+      duration,
+      ease: [0.2, 0.7, 0.2, 1],
+      onUpdate: (x) => setShown(decimals ? fmt2(x) : String(Math.round(x))),
+      onComplete: () => setShown(null),
+    });
+    return () => c.stop();
+  }, [seen, reduce, to, decimals, duration]);
+  return <span ref={ref}>{shown ?? final}</span>;
+}
+
 /** A money figure: the number carries the weight, the unit stays quiet. Always on a solid surface. */
-export function Money({ v, size = "md", className = "" }: { v: bigint; size?: "sm" | "md" | "lg" | "xl"; className?: string }) {
+export function Money({ v, size = "md", className = "", count = false }: { v: bigint; size?: "sm" | "md" | "lg" | "xl"; className?: string; count?: boolean }) {
   const cls = { sm: "text-base", md: "text-lg", lg: "text-2xl md:text-3xl", xl: "text-3xl md:text-4xl" }[size];
   return (
     <span className={`font-display font-semibold tracking-tight ${cls} ${className}`}>
-      {units(v)}
+      {count ? <CountUp to={Number(v) / 1e6} final={units(v)} /> : units(v)}
       <span className="ml-1 align-baseline text-[0.55em] font-bold text-soft">tUSD8</span>
     </span>
   );
@@ -66,9 +93,9 @@ export function StatusChip({ status }: { status: number }) {
   return <span className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-bold ${CHIP[n]}`}>{LABEL[n]}</span>;
 }
 
-export function AddressLink({ a, you }: { a: string; you?: boolean }) {
+export function AddressLink({ a, you, className = "" }: { a: string; you?: boolean; className?: string }) {
   return (
-    <a className="link font-bold" href={addrUrl(a)} target="_blank" rel="noreferrer" title={a}>
+    <a className={`link font-bold ${className}`} href={addrUrl(a)} target="_blank" rel="noreferrer" title={a}>
       {short(a)}
       {you ? " (you)" : ""}
     </a>
@@ -161,7 +188,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
           key={o.v}
           role="tab"
           aria-selected={value === o.v}
-          className={`shrink-0 rounded-full px-3.5 py-1.5 text-sm font-bold transition-colors ${value === o.v ? "bg-ink text-bg" : "text-soft hover:bg-line/10"}`}
+          className={`min-h-[40px] shrink-0 rounded-full px-3.5 py-1.5 text-sm font-bold transition-colors ${value === o.v ? "bg-ink text-bg" : "text-soft hover:bg-line/10"}`}
           onClick={() => onChange(o.v)}
         >
           {o.t}
